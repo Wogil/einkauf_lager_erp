@@ -1,85 +1,40 @@
-# KI-Nutzungsprotokoll – Projektmodul WiSe 2026/27 (Team 2)
+# Übersicht KI-Nutzung
 
-Dieses Protokoll dokumentiert jede Nutzung von KI-Werkzeugen **während der Projektarbeit**. Es ist die Grundlage für
+Gemäß Eigenständigkeitserklärung der Frankfurt UAS werden alle eingesetzten KI-Anwendungen mit Produktname und Bezugsquelle sowie ihr Verwendungszweck dokumentiert. Übernommene KI-Inhalte werden in der Dokumentation gekennzeichnet.
 
-1. die **Eigenständigkeitserklärung** (Tool mit Produktname und URL, vollständige Übersicht der Nutzung, Kennzeichnung übernommener KI-Inhalte; Vorgabe Trost, Kickoff 15.10.2026, Folie 16),
-2. die **Kennzeichnung** von KI-Inhalten in Dokumentation und Code,
-3. das **Self Assessment** (kritische Reflexion: wo hat KI geholfen, wo lag sie falsch, was haben wir selbst geprüft und entschieden).
+## Eingesetzte KI-Anwendungen
 
-## Regeln
+| KI-Anwendung | Anbieter | URL |
+|---|---|---|
+| Claude | Anthropic | https://claude.ai |
+| Claude Code | Anthropic | https://claude.com/claude-code |
+| Microsoft Teams (automatische Transkription) | Microsoft | https://teams.microsoft.com |
 
-- **Wer trägt ein?** Jede Person nach jeder KI-Sitzung, die Projektbezug hat. Am einfachsten mit dem Skill `ki-nutzung-protokollieren` am Ende des Chats.
-- **Was gehört hinein?** KI als *Werkzeug*: Recherche, Analyse, Konzeption, Textentwürfe, Code-Assistenz (Claude, ChatGPT, Copilot, Claude Code, DeepL …).
-- **Was gehört nicht hinein?** Das LLM *in* unserer Lösung (der SRW-Agent). Das ist das Produkt und wird in der technischen Dokumentation beschrieben.
-- **Ehrlich und knapp.** Keine geschönten Angaben. Fehler der KI und eigene Korrekturen ausdrücklich festhalten, sie sind Material fürs Self Assessment.
-- **Keine Geheimnisse.** Keine Passwörter, Tokens oder personenbezogenen Daten ins Protokoll. Keine kompletten Chatverläufe, sondern ein Link reicht.
-- **Übernahme-Stufen:** `nicht übernommen` · `als Arbeitsgrundlage` (Ideen/Struktur, eigener Text) · `teilweise übernommen` · `wörtlich übernommen`. Ab *teilweise übernommen* muss die Stelle in Doku oder Code gekennzeichnet werden.
-- **IDs:** `KI-JJJJMMTT-KÜRZEL-n`, z. B. `KI-20261029-EF-1`. So entstehen keine Nummernkonflikte zwischen Teammitgliedern.
+## Nutzung
 
-## Tool-Verzeichnis (für die Eigenständigkeitserklärung)
-
-| KI-Anwendung | Anbieter | Bezugsquelle/URL | Nutzung/Funktion |
-|---|---|---|---|
-| Claude | Anthropic | https://claude.ai | Analyse der Szenario-Daten und Fallunterlagen; Anforderungsanalyse aus Lehrveranstaltungsfolien; Technologierecherche (SRW); Entwurf von Protokollvorlage und Arbeitsorganisation |
-
-<!-- Neue Tools oder neue Nutzungsarten hier ergänzen. Eine Zeile pro Tool, Nutzungsarten in der letzten Spalte sammeln. -->
-
-## Protokoll
-
-<!-- Neue Einträge immer UNTEN anfügen. Format exakt beibehalten. -->
-
-### KI-20261029-EF-1 · Orientierung in den Szenario-Daten und Fallvergleich
-- **Datum:** 29.10.2026
-- **Person:** Emin Feldmann
-- **Tool:** Claude (Anthropic, https://claude.ai), Modell laut Sitzung: claude-opus-5-5
-- **Chat/Sitzung:** https://claude.ai/code/session_01XYoTXgBqnLgnDG82eHgoaT
-- **Phase:** Vorbereitung Initial Review (03.11.)
-- **Kategorie:** Datenanalyse / Orientierung
-- **Was die KI gemacht hat:** Ordnerstruktur der Szenario-Daten (`cases/`, `companies/`, `world/`) ausgewertet und zusammengefasst; Briefs, Prozessunterlagen und Interviews der Fälle 04, 08 und 11 gelesen und verglichen (Ziel, Datenmenge, Messbarkeit, Widersprüche zwischen Interviews und Kennzahlen).
-- **An die KI gegebene Daten:** Lesezugriff auf den lokalen Ordner `Projekt/data` (Fallunterlagen, Verzeichnisstruktur, Stichproben aus ERP-README und Laufwerk).
-- **Ergebnis/Übernahme:** als Arbeitsgrundlage. Die Fallentscheidung trifft das Team.
-- **Fundstelle:** noch keine
-- **Prüfung durch uns:** offen. Fallvergleich und genannte Widersprüche gegen die Originaldateien prüfen.
-- **Fehler/Grenzen der KI:** Die KI hat einen abgebrochenen Satz („Fall 04, 08 und 11 …“) selbst interpretiert, statt nachzufragen. Die Interpretation wurde im Chat offen benannt.
-
-### KI-20261029-EF-2 · Anforderungsanalyse aus Kickoff- und Szenario-Präsentation
-- **Datum:** 29.10.2026
-- **Person:** Emin Feldmann
-- **Tool:** Claude (Anthropic, https://claude.ai), Modell laut Sitzung: claude-opus-5-5
-- **Chat/Sitzung:** https://claude.ai/code/session_01XYoTXgBqnLgnDG82eHgoaT
-- **Phase:** Vorbereitung Initial Review (03.11.)
-- **Kategorie:** Anforderungsanalyse
-- **Was die KI gemacht hat:** Beide Präsentationen (Kickoff Trost, Szenario-Daten) ausgewertet: Ergebnisanforderungen, Meilensteine, Bewertungsrahmen, Messkriterien (versteckte Musterlösung, Baseline, Robustheit …). Widersprüche zwischen den Decks aufgezeigt (Rehaklinik Küppelsmühle vs. Szenario-Fälle, Pflicht zu SRW) und Fragen an die Betreuer formuliert.
-- **An die KI gegebene Daten:** `kickoff.pptx`, `Praesentation_Szenario.pdf` (hochgeladen).
-- **Ergebnis/Übernahme:** als Arbeitsgrundlage (Fragenliste für die Sprechstunde).
-- **Fundstelle:** noch keine
-- **Prüfung durch uns:** offen. Abgleich mit den Folien.
-- **Fehler/Grenzen der KI:** Die KI hat die 30 Punkte „Self Assessment“ zunächst fälschlich als Nachweis des individuellen Beitrags gedeutet. Emin hat das korrigiert: Gemeint ist die kritische Selbstbewertung der Projektarbeit.
-
-### KI-20261029-EF-3 · Technologierecherche zur Plattform SRW
-- **Datum:** 29.10.2026
-- **Person:** Emin Feldmann
-- **Tool:** Claude (Anthropic, https://claude.ai), Modell laut Sitzung: claude-opus-5-5
-- **Chat/Sitzung:** https://claude.ai/code/session_01XYoTXgBqnLgnDG82eHgoaT
-- **Phase:** Vorbereitung Initial Review (03.11.)
-- **Kategorie:** Technologierecherche / Konzeption
-- **Was die KI gemacht hat:** Website und öffentliches GitHub-Repository von SRW (superhuman-remote-worker.com) ausgewertet: Bausteine (Expert, Workspace, Connector, Job), Connector-Typen, Lizenz, Evaluationswerkzeuge. Vorschlag einer Architektur „SRW als Laufzeit + eigener MCP-Service + Postgres“.
-- **An die KI gegebene Daten:** URL der Website; öffentliche Quellen.
-- **Ergebnis/Übernahme:** als Arbeitsgrundlage. Der Architekturvorschlag ist noch nicht entschieden.
-- **Fundstelle:** noch keine
-- **Prüfung durch uns:** offen. Klären, welche Funktionen auf der bereitgestellten SRW-Instanz freigeschaltet sind.
-- **Fehler/Grenzen der KI:** Die Aussagen beruhen auf öffentlicher Doku, die Hochschulinstanz kann abweichen. Dass die Betreuer den Agenten über die Job-API selbst ausführen, ist eine Vermutung der KI.
-
-### KI-20261029-EF-4 · Organisation der KI-Dokumentation
-- **Datum:** 29.10.2026
-- **Person:** Emin Feldmann
-- **Tool:** Claude (Anthropic, https://claude.ai), Modell laut Sitzung: claude-opus-5-5
-- **Chat/Sitzung:** https://claude.ai/code/session_01XYoTXgBqnLgnDG82eHgoaT
-- **Phase:** Projektorganisation
-- **Kategorie:** Projektorganisation / Vorlagenerstellung
-- **Was die KI gemacht hat:** Diese Protokollvorlage entworfen, den Skill `ki-nutzung-protokollieren` geschrieben und einen Text für die Anweisungen des Claude-Projekts entworfen.
-- **An die KI gegebene Daten:** Vorgaben aus der Kickoff-Folie 16 (Eigenständigkeitserklärung).
-- **Ergebnis/Übernahme:** wörtlich übernommen (diese Datei; Struktur und Regeln von der KI entworfen, vom Team geprüft)
-- **Fundstelle:** `docs/ki-nutzung.md`
-- **Prüfung durch uns:** offen. Vom Team abnehmen und Format ggf. anpassen.
-- **Fehler/Grenzen der KI:** –
+| Datum | Person | KI-Anwendung | Nutzung / Funktion | Übernommen in |
+|---|---|---|---|---|
+| 22.10.2026 | Betül | Claude | Erstellung der Protokollvorlage für den Teamcall | docs/protokolle/2026-10-22_teamcall |
+| 22.10.2026 | Betül | Claude | Entwurf eines Fragenkatalogs für das Auftraggebergespräch | noch nicht übernommen (Entwurf) |
+| 22.10.2026 | Betül | Claude | Erläuterung des Use Cases und der Fokus-Optionen als Entscheidungsgrundlage | – |
+| 22.10.2026 | Betül | Claude | Vorschläge für Meilensteine und GitHub-Issues | GitHub-Meilensteine / Issues |
+| 22.10.2026 | Betül | Claude | Formulierungshilfe für die E-Mail an Herrn Trost (Folien, Repo-Zugang) | E-Mail vom 22.10.2026 |
+| 22.10.2026 | Betül | Claude | Erste Skizze des Ist-Prozesses Einkauf & Lager | – |
+| 29.10.2026 | Betül | Claude | Entwurf der Präsentation für das Initial Review auf Basis der Teamnotizen vom 27.10. | Präsentation Initial Review |
+| 13.11.2026 | Betül | Claude Code | Einrichten des Projektordners (Ordnerstruktur, Einsortieren der Dateien, CLAUDE.md, Fortschritt.md, Hooks); Zusammenfassung des Kickoffs; Rekonstruktion des Self-Assessment-Logbuchs aus den Protokollen | `Kickoff_Zusammenfassung.md`, `self-assessment-betuel.md` (Entwurf, von Betül zu prüfen); sonst interne Ordnerorganisation |
+| 13.11.2026 | Betül | Claude Code | Kriterienkatalog Fall 08, Fassung 3: Abgleich mit Protokoll 13.11., Prüfdienst-Code (`regeln.py`, `config.py`) und Freigaberichtlinie 2024; Überarbeitung des Entwurfs; Abruf der GitHub-Issues | `03_Konzept_Planung/kriterienkatalog_fall08.md` (Entwurf, von Betül zu prüfen) |
+| 14.–15.11.2026 | Betül | Claude Code | Lernbegleitung zum Projekt (Erklärung von Fall, Code und Evaluation); Prüfung des GitHub-Stands der eigenen Issues; Bauplan für #44; Auswertung der WAVE-Rechnungen 2025 (Betragsstufen, Skontoverlust, Dubletten, Grenzfälle); Live-Unterstützung im Teamcall 15.11.; Präsentation First Solution Review auf Basis des Entwurfs von Nicolas (Layout, Korrekturen, neue Folien) | `04_Abgabe/2026-11-17_First_Solution_Review_Team2.pptx` (Entwurf, vom Team zu prüfen; KI-Anteile in den Quellenzeilen gekennzeichnet) |
+| 15.11.2026 | Betül | Claude Code | GitHub #44 Stufe 1: Export-Skript für die Kennzahlen-Rohdaten (eine Zeile je Rechnung und Lauf, Weg A/B/C nach Kriterienkatalog), README-Abschnitt, `.gitignore`; im Branch `feature/kpi-export` des Repo-Klons, Commit/Push durch Betül; Fehlersuche beim Docker-Start (Zeilenenden der Init-Skripte) und Testlauf mit 96 Mails | `fall08-stack/scripts/kpi_export.sh`, `fall08-stack/README.md` (Entwurf, von Betül zu prüfen und zu testen) |
+| 15.11.2026 | Betül | Microsoft Teams | automatische Transkription des Teamcalls 15.11. (Grundlage des Protokolls) | `05_Meetings_Notizen/2026-11-15_teamcall_transkript.docx` |
+| 15.11.2026 | Betül | Claude Code | Protokoll des Teamcalls 15.11. aus der Teams-Transkription (Zusammenfassung, Abgleich mit Fallunterlagen und Präsentation); Kriterienkatalog Fall 08, Fassung 4 (Einarbeitung der Ergebnisse des Calls, Nachrechnen der Anteile je Freigabestufe, Abgleich mit Freigaberichtlinie, RACI und Export-Skript #44); Nachtrag von Fortschritt, Self Assessment und KI-Nutzung | `05_Meetings_Notizen/2026-11-15_teamcall.docx`, `03_Konzept_Planung/kriterienkatalog_fall08.md` (Entwürfe, von Betül zu prüfen) |
+| 16.–17.11.2026 | Betül | Claude Code | Kürzung der Präsentation (Folien zusammengeführt); Faktencheck der finalen Team-Präsentation gegen die Fallunterlagen; Sprechtext für den eigenen Teil; Ergänzungsvorschläge zur V1-Taskliste aus dem Feedback | `04_Abgabe/2026-11-17_First_Solution_Review_Team2.pptx` (nicht verwendet, Team nutzte Nicolas’ Datei); Sprechtext und Taskliste nur im Chat (von Betül geprüft und angepasst) |
+| 16.–17.11.2026 | Betül | Microsoft Teams | automatische Transkription der Teamcalls 16.11. (von Emin gestartet) und 17.11. (von Betül gestartet), Grundlage der Protokolle | `05_Meetings_Notizen/2026-11-16_teamcall_transkript.vtt`, `2026-11-17_teamcall_transkript.docx` |
+| 17.11.2026 | Betül | Claude Code | Protokolle der Teamcalls 16.11. und 17.11. aus den Transkripten (Zusammenfassung, Abgleich mit Kennzahlen der Fallunterlagen); Fortschritt, Self Assessment und KI-Nutzung nachgetragen | `05_Meetings_Notizen/2026-11-16_teamcall.docx`, `2026-11-17_teamcall.docx` (Entwürfe, von Betül zu prüfen) |
+| 17.11.2026 | Betül | Claude Code | GitHub #44 Stufe 2: Prüfung des Repo-Stands (Änderungen von Emin), Entwurf und Programmierung der Tabellen für Läufe/Modelle/Tokens/Ergebnisse (SQL), des Moduls für Wegzuordnung und Kostenberechnung (Python), der REST-Endpunkte, der Skripte und des README-Abschnitts; Testläufe (Unit-Test, Replay 96 Mails, Vergleich mit Stufe-1-Export) | Branch `feature/kpi-stufe2` im Repo-Klon (lokal, nicht committet, von Betül zu prüfen) |
+| 17.11.2026 | Betül | Claude Code | A-52 und A-57: Auswertung von Kriterienkatalog, Prüfdienst-Code (nur gelesen), Freigaberichtlinie und Interviews zu Grenzwerten (Tabelle, Widersprüche, Konfigurationsvorschlag); Websuche und Abruf der Herstellerseiten (OpenAI, Anthropic, Google, Mistral, DeepSeek) zu Preisen, Funktionen und Datenschutz der KI-Modelle, Prüfung der Aussage zu „Terra“, Vergleichstabelle, Kostenrechnung und Empfehlung | `03_Konzept_Planung/grenzwerte_fall08.md` und `02_Recherche_Quellen/ki-modelle_baseline_fall08.md` (Entwürfe, KI-Kennzeichnung im Text, von Betül zu prüfen) |
+| 17.11.2026 | Betül | Claude Code | A-59: Word-Vorlage für Meilensteindokus (Gliederung, Layout nach den Protokollen), Befüll-Skript in Python und Projekt-Skill; Abstimmungsvorlage Entscheidungslog E-12 bis E-21 aus den Protokollen (Zusammenstellung, Formulierung, Statusvorschläge); Nachtrag von Fortschritt, Self Assessment und KI-Nutzung | `04_Abgabe/meilensteindoku/` (Vorlage, Skript; von Betül zu prüfen), `04_Abgabe/entscheidungslog_E-12_bis_E-21_zur_abstimmung.md` (Entwurf, KI-Kennzeichnung im Kopf, im Team abzustimmen) |
+| 17.11.2026 | Betül | Claude Code | A-59: Meilensteindokus Initial Review, First Solution Review und Projektstand 17.11. aus Protokollen, Fortschritt, Kickoff-Zusammenfassung, Entscheidungslog und Konzeptdateien (Zusammenstellung, Formulierung, Nachrechnen der Anteile, Befüllen der Vorlage); Angleichen des lokalen Entscheidungslogs an den Team-Log | `04_Abgabe/meilensteindoku/entwuerfe/` (Entwürfe v0.1, KI-Passagen gekennzeichnet, Abschnitt 8; von Betül zu prüfen), `04_Abgabe/entscheidungslog.md/.csv` (Kopie des Team-Logs) |
+| 22.11.2026 | Betül | Claude Code | Abgleich der offenen Aufgaben mit GitHub (gh, nur lesend); Übertragung meiner KI-Nutzung ins Repo-Format; Upload-Paket, PR-Paket #44 Stufe 2 (Test, Dateiliste, Texte), Prüfliste zu den Entwürfen, Tischvorlage für den nächsten Teamcall | `04_Abgabe/upload_repo_2026-11-22/`, `04_Abgabe/pruefliste_entwuerfe_2026-11-22.md`, `05_Meetings_Notizen/tischvorlage_teamcall_naechster.md` (von Betül zu prüfen) |
+| 24.11.2026 | Betül | Microsoft Teams | automatische Transkription des Teamcalls 24.11. (von Betül gestartet) und des Projekttags mit Trost/Hall (Auszug), Grundlage des Protokolls | `05_Meetings_Notizen/2026-11-24_teamcall_transkript.docx` |
+| 24.11.2026 | Betül | Claude Code | Protokoll Projekttag und Teamcall 24.11. aus den Transkripten (Zusammenfassung, Einordnung der Hinweise von Niklas Hall); Nachtrag von Fortschritt, Self Assessment und KI-Nutzung | `05_Meetings_Notizen/2026-11-24_projekttag_teamcall.docx` (Entwurf, von Betül zu prüfen) |
+| 24.11.2026 | Betül | Claude Code | V1-Vorarbeiten: Checkliste SRW-Agent (Repo-Klon nur gelesen, Protokolle); Modell-Recherche Fassung 2 (Websuche und Abruf der DeepSeek-Herstellerseiten über einen Hilfsagenten, Preis- und Kostenrechnung, Einordnung der Hinweise von Niklas Hall); Tischvorlage Treffen 26.11. | `03_Konzept_Planung/srw_agent_checkliste_fall08.md`, `02_Recherche_Quellen/ki-modelle_baseline_fall08.md`, `05_Meetings_Notizen/tischvorlage_treffen_2026-11-26.md` (Entwürfe, KI-Kennzeichnung im Kopf, von Betül zu prüfen) |
