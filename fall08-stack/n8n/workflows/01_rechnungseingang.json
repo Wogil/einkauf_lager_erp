@@ -220,7 +220,7 @@
     {
       "parameters": {
         "method": "POST",
-        "url": "={{ $env.PRUEFDIENST_URL }}/api/vorgang/{{ $('Prüfdienst: Mail einliefern').item.json.vorgang_id }}/regelpruefung",
+        "url": "={{ $env.PRUEFDIENST_URL }}/api/vorgang/{{ $('Prüfdienst: Mail einliefern').item.json.vorgang_id }}/pruefen",
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [
@@ -231,17 +231,18 @@
           ]
         },
         "options": {
-          "timeout": 120000
+          "timeout": 600000
         }
       },
-      "name": "Regelprüfung (Baseline)",
+      "name": "Prüfung (Modus A1 / B1 / C1)",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        1200,
-        160
+        1560,
+        140
       ],
-      "id": "7c29ffbb-9b6e-57e2-b3a6-47f3a8dda804"
+      "id": "527a111d-481f-5efa-b843-b5557ffb4b05",
+      "notes": "A1 deterministisch: nur Regelprüfung. B1 hybrid: Regelprüfung, Weiche A/B/C, Agent nur für Weg B, erneute Regelprüfung. C1: nur der KI-Agent. Den Modus wählt der Leitstand; der Prüfdienst liest ihn bei jedem Vorgang."
     },
     {
       "parameters": {
@@ -514,7 +515,7 @@
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ From: { Email: $env.MAIL_ABSENDER, Name: 'Rechnungsprüfung (Fall 08)' }, To: [ { Email: $json.an_email, Name: $json.an_name } ], Subject: $json.betreff, HTML: $json.html, Tags: [ $json.entscheidung ] }) }}"
+        "jsonBody": "={{ JSON.stringify({ From: { Email: $env.MAIL_ABSENDER, Name: 'Rechnungsprüfung (Fall 08)' }, To: [ { Email: $json.an_email, Name: $json.an_name } ], Subject: $json.betreff, HTML: $json.html, Tags: [ $json.entscheidung ].concat($json.weg ? [ 'weg-' + $json.weg ] : []), Attachments: ($json.anhaenge || []).map(a => ({ Content: a.inhalt_base64, Filename: a.dateiname, ContentType: a.mime })) }) }}"
       },
       "name": "Mail an zuständige Person",
       "type": "n8n-nodes-base.httpRequest",
@@ -630,7 +631,18 @@
         ],
         [
           {
-            "node": "Regelprüfung (Baseline)",
+            "node": "Prüfung (Modus A1 / B1 / C1)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prüfung (Modus A1 / B1 / C1)": {
+      "main": [
+        [
+          {
+            "node": "Benachrichtigungen holen",
             "type": "main",
             "index": 0
           }
@@ -729,17 +741,6 @@
       ]
     },
     "Rückfallebene: Regelprüfung": {
-      "main": [
-        [
-          {
-            "node": "Benachrichtigungen holen",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Regelprüfung (Baseline)": {
       "main": [
         [
           {

@@ -98,6 +98,15 @@ CREATE TABLE IF NOT EXISTS app.vorschlag (
     skonto        jsonb,
     regelversion  text,
     srw_job_id    text,
+    -- mehrstufiger Ansatz (Kriterienkatalog, Abschnitt 9)
+    modus         text CHECK (modus IN ('regeln','mehrstufig','agent')),
+    weg           text CHECK (weg IN ('A','B','C')),
+    kriterium     text,                     -- ausschlaggebendes Kriterium, z. B. C2, B3, A1, C11
+    agent_ergebnis text CHECK (agent_ergebnis IN ('aufgeloest','nicht_aufgeloest')),
+    tokens_ein    int,
+    tokens_aus    int,
+    kosten_eur    numeric(10,5),
+    agent_einstellung jsonb,                -- Anbieter, Modell, Denkmodus, Runden, Werkzeugaufrufe, Fehler
     erstellt_am   timestamptz DEFAULT now()
 );
 

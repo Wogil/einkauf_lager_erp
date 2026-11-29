@@ -438,7 +438,8 @@ def _freigabe(brutto: float | None, best: dict | None, lief: dict | None, kontie
                 nr = pnr
     m = sd.mitarbeiter(nr) or {}
     return {"stufe": stufe, "personal_nr": nr, "name": m.get("name"), "email": m.get("email"), "funktion": m.get("funktion"),
-            "grundlage": "Freigaberichtlinie 2024, Ziffer 2 (Bruttobetrag)", "frist_arbeitstage": 3}
+            "grundlage": "Freigaberichtlinie 2024, Ziffer 2 (Bruttobetrag)", "frist_arbeitstage": config.FRIST_FREIGABE_ARBEITSTAGE,
+            **({"frist_werktage": config.FRIST_GESCHAEFTSFUEHRUNG_WERKTAGE} if stufe.startswith("Kaufmännische") else {})}
 
 
 def _skonto(extrakt: dict, lief: dict | None, stichtag: date, befunde: list[dict], beleg: str) -> dict | None:

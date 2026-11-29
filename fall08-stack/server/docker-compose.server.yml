@@ -1,0 +1,41 @@
+# Server-Betrieb: nur Caddy ist von außen erreichbar (80/443, HTTPS automatisch).
+# Alle Oberflächen hinter der Anmeldung des Leitstands; nur /mcp des Prüfdienstes ist offen (eigenes Token, für SRW).
+#
+#   docker compose -f docker-compose.yml -f server/docker-compose.server.yml up -d --build
+#
+# Adressen (DOMAIN in .env, z. B. 203-0-113-10.sslip.io):
+#   https://DOMAIN         Leitstand      https://n8n.DOMAIN    n8n
+#   https://mail.DOMAIN    Mailpit        https://pruef.DOMAIN  Prüfdienst (Belege, /docs, /mcp)
+
+services:
+  pruefdienst:
+    ports: !reset []
+  n8n:
+    ports: !reset []
+    environment:
+      N8N_PROXY_HOPS: "1"
+      N8N_SECURE_COOKIE: "true"
+      N8N_EDITOR_BASE_URL: ${N8N_PUBLIC_URL}/
+  mailpit:
+    ports: !reset []
+  leitstand:
+    ports: !reset []
+
+  caddy:
+    image: caddy:2.10-alpine
+    restart: unless-stopped
+    depends_on: [leitstand, n8n, mailpit, pruefdienst]
+    environment:
+      DOMAIN: ${DOMAIN}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./server/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+
+volumes:
+  caddy-data:
+  caddy-config:

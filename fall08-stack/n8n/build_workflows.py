@@ -85,8 +85,11 @@ return out;"""),
          notes="Gleiche Message-ID wurde schon geprüft. Zum erneuten Testen: scripts/reset_testdaten.sh"),
     wenn("Modus SRW?", [1200, 0], "={{ $env.PRUEFMODUS === 'srw' }}"),
 
-    # --- Modus regeln (Baseline)
-    http("Regelprüfung (Baseline)", [1200, 160], "POST", f"={{{{ $env.PRUEFDIENST_URL }}}}/api/vorgang/{{{{ {VORGANG} }}}}/regelpruefung"),
+    # --- Prüfung im Prüfdienst nach dem Prüfmodus aus dem Leitstand (sonst PRUEFMODUS aus der .env)
+    http("Prüfung (Modus A1 / B1 / C1)", [1560, 140], "POST",
+         f"={{{{ $env.PRUEFDIENST_URL }}}}/api/vorgang/{{{{ {VORGANG} }}}}/pruefen", timeout=600000,
+         notes="A1 deterministisch: nur Regelprüfung. B1 hybrid: Regelprüfung, Weiche A/B/C, Agent nur für Weg B, erneute Regelprüfung. "
+               "C1: nur der KI-Agent. Den Modus wählt der Leitstand; der Prüfdienst liest ihn bei jedem Vorgang."),
 
     # --- Modus srw
     http("SRW: Job starten", [1200, -160], "POST", "={{ $env.SRW_API_URL }}/api/jobs", (
@@ -118,7 +121,8 @@ return out;"""),
         " To: [ { Email: $json.an_email, Name: $json.an_name } ],"
         " Subject: $json.betreff,"
         " HTML: $json.html,"
-        " Tags: [ $json.entscheidung ]"
+        " Tags: [ $json.entscheidung ].concat($json.weg ? [ 'weg-' + $json.weg ] : []),"
+        " Attachments: ($json.anhaenge || []).map(a => ({ Content: a.inhalt_base64, Filename: a.dateiname, ContentType: a.mime }))"
         " }) }}"), headers={"parameters": []},
          notes="Prototyp: Versand über die Mailpit-API. Im Echtbetrieb durch „Send Email“ (SMTP), Outlook oder Teams ersetzen – der Inhalt kommt fertig vom Prüfdienst."),
 ]
@@ -133,7 +137,8 @@ eingang_conn = verbinde(
     ("Schon verarbeitet?", "Bereits verarbeitet – übersprungen", 0),
     ("Schon verarbeitet?", "Modus SRW?", 1),
     ("Modus SRW?", "SRW: Job starten", 0),
-    ("Modus SRW?", "Regelprüfung (Baseline)", 1),
+    ("Modus SRW?", "Prüfung (Modus A1 / B1 / C1)", 1),
+    ("Prüfung (Modus A1 / B1 / C1)", "Benachrichtigungen holen"),
     ("SRW: Job starten", "Job-ID beim Vorgang merken"),
     ("Job-ID beim Vorgang merken", "30 s warten"),
     ("30 s warten", "SRW: Job-Status"),
@@ -144,7 +149,6 @@ eingang_conn = verbinde(
     ("Agent hat alle Vorschläge gespeichert?", "Benachrichtigungen holen", 0),
     ("Agent hat alle Vorschläge gespeichert?", "Rückfallebene: Regelprüfung", 1),
     ("Rückfallebene: Regelprüfung", "Benachrichtigungen holen"),
-    ("Regelprüfung (Baseline)", "Benachrichtigungen holen"),
     ("Benachrichtigungen holen", "Je Rechnung"),
     ("Je Rechnung", "Mail an zuständige Person"),
 )

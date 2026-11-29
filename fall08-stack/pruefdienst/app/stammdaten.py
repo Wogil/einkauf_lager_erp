@@ -287,7 +287,7 @@ def kostenstelle(kst: str | None) -> dict | None:
     return db.eins("SELECT * FROM wave.kostenstelle WHERE kostenstelle=%s", (kst,))
 
 
-def mails_mit_bankaenderung(domain: str, stichtag, tage: int = 90) -> list[dict]:
+def mails_mit_bankaenderung(domain: str, stichtag, tage: int = config.FRIST_BANKAENDERUNG_MAIL_TAGE) -> list[dict]:
     rows = db.alle(
         "SELECT message_id, eingang, absender, absender_domain, betreff FROM app.mail_log "
         "WHERE eingang < %s AND eingang >= %s::timestamptz - make_interval(days => %s) "

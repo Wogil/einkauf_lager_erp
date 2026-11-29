@@ -335,6 +335,24 @@ def pdf_seitenbild(inhalt: bytes, seite: int = 1, dpi: int = 150) -> bytes:
         return (Path(d) / "s.png").read_bytes()
 
 
+AUSSCHNITTE = {"oben": 0.0, "mitte": 1 / 3, "unten": 2 / 3}
+
+
+def pdf_seitenausschnitt(inhalt: bytes, seite: int = 1, ausschnitt: str = "oben", dpi: int = 150) -> bytes:
+    """Ein Drittel einer Seite (oben | mitte | unten, leicht überlappend) – für Bild-Modelle mit wenigen Tokens je Bild."""
+    if ausschnitt not in AUSSCHNITTE:
+        raise ValueError(f"ausschnitt muss eines von {list(AUSSCHNITTE)} sein")
+    breite, hoehe = round(8.27 * dpi), round(11.69 * dpi)  # A4
+    y = round(AUSSCHNITTE[ausschnitt] * hoehe)
+    h = round(hoehe * 0.38)
+    with tempfile.TemporaryDirectory() as d:
+        p = Path(d) / "in.pdf"
+        p.write_bytes(inhalt)
+        subprocess.run(["pdftoppm", "-r", str(dpi), "-png", "-f", str(seite), "-l", str(seite), "-x", "0", "-y", str(y),
+                        "-W", str(breite), "-H", str(h), "-singlefile", str(p), str(Path(d) / "s")], check=True, timeout=60)
+        return (Path(d) / "s.png").read_bytes()
+
+
 def pdf_eingebettete_xml(inhalt: bytes) -> list[tuple[str, bytes]]:
     """ZUGFeRD/Factur-X: eingebettete XML-Dateien aus dem PDF holen."""
     try:

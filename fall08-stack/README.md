@@ -59,6 +59,12 @@ python3 scripts/replay_eml.py ../companies/a_vosskamp/mail/eml/rechnungseingang@
 
 Danach in Mailpit die Vorschläge ansehen und auf *Freigeben / Klären / Ablehnen* klicken.
 
+**Prüfmodus:** Im Leitstand umschaltbar, ohne Neustart: **A1 · deterministisch** (nur Regelprüfung), **B1 · hybrid** (Regelprüfung, Agent nur für Weg B) und **C1 · nur KI-Agent** (der Agent prüft allein, ohne Regelprüfung und ohne Leitplanken – zum Vergleich). n8n ruft dafür immer `POST /api/vorgang/{id}/pruefen` auf; der Prüfdienst liest den Modus bei jedem Vorgang.
+
+**Leitstand:** http://localhost:8090 startet dasselbe per Klick (Demo-Auswahl, alle Rechnungsmails oder einzelne Mails, wahlweise mit Zurücksetzen),
+zeigt die Ergebnisse je Rechnung und unter *KI-Anfragen* jeden API-Aufruf des Agenten mit Systemprompt, Werkzeugen und Antwort.
+Betrieb auf dem Server mit HTTPS und Anmeldung: [server/README.md](server/README.md).
+
 **Erneut testen:** Jede Mail wird nur einmal geprüft (gleiche Message-ID). Wer dieselben Mails noch einmal einspielt,
 sieht sie in n8n im Zweig „Bereits verarbeitet – übersprungen“. Vorher zurücksetzen:
 
@@ -94,6 +100,25 @@ daraus zusammen mit dem Lösungsschlüssel berechnet. `exports/` wird nicht eing
 - **`srw`** – n8n startet pro Vorgang einen SRW-Job. Der Agent nutzt die MCP-Tools, bewertet die Befunde,
   löst Unklarheiten (z. B. Scans) und speichert den Vorschlag. Speichert der Agent nichts (Fehler, Timeout),
   greift automatisch die Regelprüfung als Rückfallebene – die Buchhaltung bekommt in jedem Fall eine Mail.
+- **`mehrstufig`** – Kriterienkatalog (Issue #43): die Regelprüfung (B1) prüft jede Rechnung, daraus folgt der Weg
+  (`pruefdienst/app/weg.py`). n8n ruft nur `POST /api/vorgang/{id}/mehrstufig` auf, die Weiche liegt im Prüfdienst.
+
+  | Befunde | Weg | Ablauf |
+  |---|---|---|
+  | mind. ein `kritisch` oder ein Code aus `VERSCHAERFTE_WARNUNGEN` (`config.py`) | **C** Eskalation | ohne Agent, Mail zuerst an die Kreditorenbuchhaltung |
+  | sonst mind. eine `warnung` | **B** Prüffall | Agent (`agent.py`) prüft vertieft und belegt mit Quellen, danach prüft B1 **erneut**: keine Warnung mehr → B „aufgelöst“, sonst C (Kriterium C11) |
+  | nur `info` oder nichts | **A** Standardfall | ohne Agent, Mail an die Freigabestufe |
+
+  Der Agent entscheidet nie milder als die Regeln: Er hat nur lesende Werkzeuge (dieselben Funktionen wie die
+  MCP-Tools, `werkzeuge.py`), schließt über das Werkzeug `abschliessen` ab (Argumente prüft der Code) und darf
+  nur falsch gelesene Werte (B1) bzw. die Bestellnummer (B2) korrigieren – nie Bankverbindung oder Absender.
+  Fehler, Zeitlimit oder ungültige Ausgabe → Vorschlag aus den Regeln, Weg C (C11).
+  Anbieter, Modell und Key stehen in `.env` (`AGENT_*`, OpenAI-kompatibel, z. B. DeepSeek).
+  Je Vorschlag stehen `modus`, `weg`, `kriterium`, `agent_ergebnis`, `tokens_ein/aus`, `kosten_eur` und
+  `agent_einstellung` (Modell, Denkmodus, Werkzeugaufrufe, Fehler) in `app.vorschlag`.
+
+Bestehende Datenbank: Die neuen Spalten legt der Prüfdienst beim Start an (`db/migrations/*.sql`, idempotent).
+Unit-Tests der Weiche: `python3 -m unittest discover -s tests -p 'test_*.py'`
 
 ### SRW einrichten (einmalig)
 

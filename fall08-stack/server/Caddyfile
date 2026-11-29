@@ -1,0 +1,34 @@
+# Ein Login für alles: forward_auth fragt den Leitstand, ob das Cookie gültig ist (gilt für DOMAIN und alle Subdomains).
+
+(anmeldung) {
+	forward_auth leitstand:8090 {
+		uri /auth/pruefen
+	}
+}
+
+{$DOMAIN} {
+	encode gzip
+	reverse_proxy leitstand:8090
+}
+
+n8n.{$DOMAIN} {
+	import anmeldung
+	reverse_proxy n8n:5678
+}
+
+mail.{$DOMAIN} {
+	import anmeldung
+	reverse_proxy mailpit:8025
+}
+
+pruef.{$DOMAIN} {
+	# MCP für SRW: eigenes Bearer-Token des Prüfdienstes, deshalb ohne Cookie-Anmeldung
+	@mcp path /mcp /mcp/*
+	handle @mcp {
+		reverse_proxy pruefdienst:8000
+	}
+	handle {
+		import anmeldung
+		reverse_proxy pruefdienst:8000
+	}
+}
