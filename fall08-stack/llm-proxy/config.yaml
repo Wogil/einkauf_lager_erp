@@ -1,0 +1,22 @@
+# Zentraler LLM-Proxy (LiteLLM): alle Sprachmodelle laufen über diese eine Stelle.
+#
+# Der Agent (pruefdienst/app/agent.py) spricht nur mit dem Proxy (OpenAI-kompatibel, http://llm-proxy:4000/v1)
+# und nennt den Modellnamen mit Anbieter-Präfix, z. B. "deepseek/deepseek-v4-flash".
+#
+# API-Schlüssel und freigeschaltete Modelle werden NICHT hier gepflegt, sondern im Leitstand (Tab „KI-Modelle“):
+#   1. Schlüssel anlegen (Anbieter, Name, Schlüssel) – der Proxy speichert ihn verschlüsselt (LITELLM_SALT_KEY).
+#   2. Je Schlüssel die Modelle freischalten, die der Prüfdienst nutzen darf.
+# Beides liegt in der Datenbank "litellm" (STORE_MODEL_IN_DB) und gilt sofort, ohne Neustart.
+#
+# Hier stehen nur feste Einträge, die nicht über den Leitstand kommen sollen – derzeit keine.
+
+model_list: []
+
+litellm_settings:
+  drop_params: true          # Parameter, die ein Modell nicht kennt (z. B. temperature bei Reasoning-Modellen), weglassen
+  num_retries: 1
+  request_timeout: 300
+
+general_settings:
+  master_key: os.environ/LITELLM_MASTER_KEY
+  database_url: os.environ/DATABASE_URL

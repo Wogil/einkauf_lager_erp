@@ -22,26 +22,15 @@
     }
   }
   * { box-sizing:border-box; }
+  [hidden] { display:none !important; }  /* sonst blendet display:flex/grid ausgeblendete Felder wieder ein */
   html { -webkit-text-size-adjust:100%; }
   body { margin:0; background:var(--bg); color:var(--text); font:14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
   a { color:inherit; }
   button { font:inherit; color:inherit; }
   .wrap { max-width:1240px; margin:0 auto; padding:0 16px; }
-
-  header { background:var(--karte); border-bottom:1px solid var(--linie); position:sticky; top:0; z-index:5; }
-  .kopf { display:flex; align-items:center; gap:16px; min-height:60px; flex-wrap:wrap; padding:10px 0; }
-  .marke { font-weight:700; font-size:16px; white-space:nowrap; }
-  .marke span { color:var(--leise); font-weight:500; }
-  nav.tabs { display:flex; gap:4px; }
-  nav.tabs a { text-decoration:none; padding:6px 12px; border-radius:8px; color:var(--leise); font-weight:600; }
-  nav.tabs a[aria-current="page"] { background:var(--flaeche); color:var(--text); }
   .raum { flex:1; }
-  .sprung { display:flex; gap:8px; flex-wrap:wrap; }
-  .sprung a { text-decoration:none; border:1px solid var(--linie); border-radius:8px; padding:6px 11px; font-weight:600; white-space:nowrap; }
-  .sprung a:hover { background:var(--flaeche); }
-  .sprung a.leise { border-color:transparent; color:var(--leise); font-weight:500; }
 
-  main { padding:24px 0 64px; }
+  main.wrap { padding-top:24px; padding-bottom:64px; }
   .karte { background:var(--karte); border:1px solid var(--linie); border-radius:14px; padding:20px; margin-bottom:20px; }
   .karte > h2 { margin:0 0 4px; font-size:17px; }
   .unter { color:var(--leise); margin:0 0 16px; }
@@ -130,7 +119,7 @@
   /* KI-Anfragen */
   .ki { display:grid; grid-template-columns:minmax(260px, 340px) 1fr; gap:20px; align-items:start; }
   @media (max-width: 900px) { .ki { grid-template-columns:1fr; } }
-  .laeufe { padding:6px; max-height:calc(100vh - 140px); overflow:auto; position:sticky; top:84px; }
+  .laeufe { padding:6px; max-height:calc(100vh - 128px); overflow:auto; position:sticky; top:112px; }
   @media (max-width: 900px) { .laeufe { position:static; max-height:none; } }
   .lauf { display:block; text-decoration:none; padding:10px 12px; border-radius:10px; }
   .lauf:hover { background:var(--flaeche); }
@@ -165,23 +154,12 @@
   .roh pre { margin-top:8px; }
   .toast { position:fixed; bottom:20px; left:50%; transform:translateX(-50%); background:var(--akzent); color:var(--akzent-text); padding:10px 16px; border-radius:10px; font-weight:600; opacity:0; transition:opacity .2s; pointer-events:none; }
   .toast.an { opacity:1; }
-  @media (max-width: 640px) { header { position:static; } .karte { padding:16px; border-radius:12px; } .tabelle { margin:0 -16px; padding:0 16px; } }
+  @media (max-width: 640px) { .karte { padding:16px; border-radius:12px; } .tabelle { margin:0 -16px; padding:0 16px; } }
 </style>
 </head>
 <body>
-<header>
-  <div class="wrap kopf">
-    <div class="marke">Fall 08 <span>· Leitstand</span></div>
-    <nav class="tabs">
-      <a href="#durchlauf" id="tab-durchlauf">Durchlauf</a>
-      <a href="#vergleich" id="tab-vergleich">Musterlösung</a>
-      <a href="#ki" id="tab-ki">KI-Anfragen</a>
-      <a href="#team" id="tab-team">Team</a>
-    </nav>
-    <div class="raum"></div>
-    <div class="sprung" id="sprung"></div>
-  </div>
-</header>
+<header id="kopf"></header>
+<script src="/static/kopf.js"></script>
 
 <main class="wrap">
   <section id="seite-durchlauf">
@@ -329,13 +307,6 @@ let INFO = null, MAILS = [], gewaehlt = new Set(), voreinstellung = 'demo';
 // ------------------------------------------------------------------ Kopf
 async function kopf() {
   INFO = await api('/api/info');
-  const L = INFO.links;
-  $('#sprung').innerHTML = `
-    <a href="${esc(L.n8n)}/home/workflows" target="_blank" rel="noopener">n8n ↗</a>
-    <a href="${esc(L.n8n)}/home/executions" target="_blank" rel="noopener" class="leise">Ausführungen ↗</a>
-    <a href="${esc(L.mailpit)}/" target="_blank" rel="noopener">Mailpit ↗</a>
-    <a href="${esc(L.pruefdienst)}/docs" target="_blank" rel="noopener" class="leise">Prüfdienst-API ↗</a>
-    ${INFO.anmeldung ? `<a href="#team" class="leise" title="Eigener Zugang">${esc(INFO.ich.anzeige || INFO.ich.name)}</a> <a href="/logout" class="leise">Abmelden</a>` : ''}`;
   const E = INFO.einstellung;
   $('#einstellung').innerHTML = '';
   if (E.PRUEFMODUS === 'srw')
@@ -888,11 +859,7 @@ function route() {
   const h = location.hash.slice(1) || 'durchlauf';
   const ki = h.startsWith('ki'), vg = h.startsWith('vergleich'), tm = h.startsWith('team');
   $('#seite-durchlauf').hidden = ki || vg || tm; $('#seite-ki').hidden = !ki; $('#seite-vergleich').hidden = !vg; $('#seite-team').hidden = !tm;
-  $('#tab-durchlauf').setAttribute('aria-current', ki || vg || tm ? 'false' : 'page');
-  $('#tab-team').setAttribute('aria-current', tm ? 'page' : 'false');
   if (tm) team().catch(e => toast(e.message));
-  $('#tab-ki').setAttribute('aria-current', ki ? 'page' : 'false');
-  $('#tab-vergleich').setAttribute('aria-current', vg ? 'page' : 'false');
   if (vg) vergleichLaden().catch(e => toast(e.message));
   if (ki) {
     statistik();

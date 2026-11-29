@@ -1,4 +1,7 @@
 # Ein Login für alles: forward_auth fragt den Leitstand, ob das Cookie gültig ist (gilt für DOMAIN und alle Subdomains).
+# Dieselben Seiten unter zwei Namen: DOMAIN (IPv4, z. B. 203-0-113-10.sslip.io) und DOMAIN_IPV6
+# (z. B. 2001-db8--1.sslip.io), damit der Stack auch in Netzen nur mit IPv6 erreichbar ist.
+# Ohne DOMAIN_IPV6 setzt docker-compose.server.yml "localhost" ein (nur vom Server selbst erreichbar, kein Zertifikat von außen).
 
 (anmeldung) {
 	forward_auth leitstand:8090 {
@@ -6,29 +9,34 @@
 	}
 }
 
-{$DOMAIN} {
-	encode gzip
-	reverse_proxy leitstand:8090
-}
-
-n8n.{$DOMAIN} {
-	import anmeldung
-	reverse_proxy n8n:5678
-}
-
-mail.{$DOMAIN} {
-	import anmeldung
-	reverse_proxy mailpit:8025
-}
-
-pruef.{$DOMAIN} {
-	# MCP für SRW: eigenes Bearer-Token des Prüfdienstes, deshalb ohne Cookie-Anmeldung
-	@mcp path /mcp /mcp/*
-	handle @mcp {
-		reverse_proxy pruefdienst:8000
+(seiten) {
+	{args[0]} {
+		encode gzip
+		reverse_proxy leitstand:8090
 	}
-	handle {
+
+	n8n.{args[0]} {
 		import anmeldung
-		reverse_proxy pruefdienst:8000
+		reverse_proxy n8n:5678
+	}
+
+	mail.{args[0]} {
+		import anmeldung
+		reverse_proxy mailpit:8025
+	}
+
+	pruef.{args[0]} {
+		# MCP für SRW: eigenes Bearer-Token des Prüfdienstes, deshalb ohne Cookie-Anmeldung
+		@mcp path /mcp /mcp/*
+		handle @mcp {
+			reverse_proxy pruefdienst:8000
+		}
+		handle {
+			import anmeldung
+			reverse_proxy pruefdienst:8000
+		}
 	}
 }
+
+import seiten {$DOMAIN}
+import seiten {$DOMAIN_IPV6}

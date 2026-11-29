@@ -5,7 +5,10 @@ Feste Schnittstelle (eine zweite Umsetzung über SRW kann sie später ebenfalls 
     pruefe_vertieft(rechnung_id, befunde) -> {ergebnis, korrekturen, abweichungen, vorschlag_bewertung, zusammenfassung, tokens, ...}
     Fehler, Zeitlimit oder ungültige Ausgabe → AgentFehler (Aufrufer fällt auf den Regelvorschlag zurück, Weg C)
 
-Erste Umsetzung: direkter Aufruf einer OpenAI-kompatiblen Chat-API (z. B. DeepSeek) mit Werkzeugen.
+Umsetzung: Aufruf einer OpenAI-kompatiblen Chat-API mit Werkzeugen – standardmäßig über den zentralen LLM-Proxy
+(LiteLLM, llm-proxy/config.yaml). Das Modell ist frei wählbar ("deepseek/…", "anthropic/…", "openai/…", lokal …);
+der Proxy übersetzt für den Anbieter und meldet die Kosten je Aufruf (Kopfzeile x-litellm-response-cost, USD).
+Direkt bei DeepSeek (AGENT_ANBIETER=deepseek, ohne Proxy) funktioniert weiterhin.
 - Werkzeuge = dieselben lesenden Funktionen wie die MCP-Tools (werkzeuge.py), im selben Prozess.
 - Kein schreibendes Werkzeug. Der Abschluss läuft über das Pflicht-Werkzeug `abschliessen`; dessen
   Argumente prüft der Code (`pruefe_abschluss`), weil der Anbieter kein JSON-Schema für die Antwort erzwingt.
@@ -266,6 +269,27 @@ def kosten_eur(tokens_ein: int, tokens_aus: int, preis_ein: float | None, preis_
     return round((tokens_ein * preis_ein + tokens_aus * preis_aus) / 1_000_000, 5)
 
 
+def anbieter(modell: str | None) -> str:
+    """Anbieter eines Modells: über den Proxy aus dem Präfix ("anthropic/claude-…" → anthropic), sonst AGENT_ANBIETER."""
+    if config.AGENT_ANBIETER == "litellm" and modell and "/" in modell:
+        return modell.split("/", 1)[0]
+    return config.AGENT_ANBIETER
+
+
+def denkparameter(modell: str, thinking: bool) -> dict:
+    """Denkmodus je Anbieter als Zusatzfelder für chat.completions.create.
+    DeepSeek kennt ein Ein/Aus-Feld `thinking`, Anthropic ein Token-Budget, die übrigen `reasoning_effort`.
+    Der Proxy leitet die Felder weiter und lässt weg, was ein Modell nicht kennt (drop_params)."""
+    a = anbieter(modell)
+    if a == "deepseek":
+        return {"extra_body": {"thinking": {"type": "enabled" if thinking else "disabled"}}}
+    if not thinking:
+        return {}
+    if a == "anthropic":
+        return {"extra_body": {"thinking": {"type": "enabled", "budget_tokens": 4000}}}
+    return {"reasoning_effort": "medium"}
+
+
 def _gewaehlt() -> dict:
     """Im Leitstand gewähltes Modell / Denkmodus (app.einstellung, Schlüssel 'agent'). Leer → Werte aus der .env."""
     try:
@@ -363,6 +387,19 @@ def _werkzeug_ausfuehren(rechnung_id: str, name: str, argumente: str, tag: str |
         return json.dumps({"fehler": f"{type(e).__name__}: {e}"[:500]}, ensure_ascii=False), None
 
 
+def _kosten_usd(kopf) -> float | None:
+    """Kosten eines Aufrufs laut Proxy (USD). None, wenn unbekannt (direkter Anbieter-Aufruf oder Modell ohne Preis)."""
+    if kopf is None:
+        return None
+    w = kopf.get("x-litellm-response-cost")
+    if w in (None, "", "None"):  # LiteLLM 1.108 sendet bei 0 nur die Aufschlüsselung
+        w = kopf.get("x-litellm-response-cost-original")
+    try:
+        return float(w) if w not in (None, "", "None") else None
+    except ValueError:
+        return None
+
+
 def _client():
     if not config.AGENT_API_KEY:
         raise AgentFehler("AGENT_API_KEY ist nicht gesetzt")
@@ -398,7 +435,7 @@ def _rechnung_kurz(rechnung_id: str) -> dict:
 
 
 def _protokollieren(lauf_id: str, rechnung_id: str, rechnung: dict, runde: int, anfrage: dict,
-                    antwort: Any, dauer_ms: int, fehler: str | None = None) -> None:
+                    antwort: Any, dauer_ms: int, fehler: str | None = None, kosten_usd: float | None = None) -> None:
     """Einen API-Aufruf in app.ki_aufruf schreiben. Ein Fehler hier bricht die Prüfung nie ab."""
     try:
         from . import db
@@ -406,10 +443,10 @@ def _protokollieren(lauf_id: str, rechnung_id: str, rechnung: dict, runde: int, 
         usage = (roh or {}).get("usage") or {}
         db.ausfuehren(
             "INSERT INTO app.ki_aufruf (lauf_id, rechnung_id, rechnung, runde, dauer_ms, anbieter, modell, url, anfrage, antwort,"
-            " tokens_ein, tokens_aus, fehler) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
-            (lauf_id, rechnung_id, db.json(rechnung), runde, dauer_ms, config.AGENT_ANBIETER, anfrage.get("model"),
+            " tokens_ein, tokens_aus, fehler, kosten_usd) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+            (lauf_id, rechnung_id, db.json(rechnung), runde, dauer_ms, anbieter(anfrage.get("model")), anfrage.get("model"),
              config.AGENT_BASE_URL.rstrip("/") + "/chat/completions", db.json(anfrage), db.json(roh) if roh else None,
-             usage.get("prompt_tokens"), usage.get("completion_tokens"), fehler))
+             usage.get("prompt_tokens"), usage.get("completion_tokens"), fehler, kosten_usd))
     except Exception as e:  # noqa: BLE001
         print(f"ki_aufruf nicht protokolliert: {e}", flush=True)
 
@@ -419,7 +456,7 @@ def _dialog(rechnung_id: str, system: str, auftrag: Callable[[], str], tools: li
     """Gesprächsschleife mit dem Modell: Werkzeuge ausführen, bis `abschliessen` kommt. Jeder API-Aufruf wird in
     app.ki_aufruf protokolliert. Rückgabe: {**abschluss(argumente), tokens, kosten_eur, lauf}. Wirft AgentFehler."""
     lauf: dict = {**einstellung(), "art": art, "runden": 0, "werkzeugaufrufe": [], "tokens_ein": 0, "tokens_aus": 0,
-                  "lauf_id": str(uuid.uuid4())}
+                  "kosten_usd": 0.0, "kosten_vollstaendig": True, "lauf_id": str(uuid.uuid4())}
     rechnung_kurz = _rechnung_kurz(rechnung_id)
     start = time.monotonic()
 
@@ -437,9 +474,7 @@ def _dialog(rechnung_id: str, system: str, auftrag: Callable[[], str], tools: li
     except Exception as e:
         raise fehler(f"Auftrag nicht erstellt: {e}") from None
 
-    zusatz: dict = {}
-    if config.AGENT_ANBIETER == "deepseek":
-        zusatz["extra_body"] = {"thinking": {"type": "enabled" if lauf["thinking"] else "disabled"}}
+    zusatz: dict = denkparameter(lauf["modell"], lauf["thinking"])
     if not lauf["thinking"]:
         zusatz["temperature"] = 0
     erinnert = False
@@ -453,15 +488,21 @@ def _dialog(rechnung_id: str, system: str, auftrag: Callable[[], str], tools: li
                    **{k: v for k, v in zusatz.items() if k != "extra_body"}, **zusatz.get("extra_body", {})}
         t0 = time.monotonic()
         try:
-            antwort = client.chat.completions.create(model=lauf["modell"], messages=nachrichten, tools=tools,
-                                                     tool_choice="auto", timeout=rest, **zusatz)
+            roh = client.chat.completions.with_raw_response.create(model=lauf["modell"], messages=nachrichten, tools=tools,
+                                                                   tool_choice="auto", timeout=rest, **zusatz)
+            antwort = roh.parse()
         except Exception as e:
             meldung = f"API-Fehler: {type(e).__name__}: {e}"[:500]
             _protokollieren(lauf["lauf_id"], rechnung_id, rechnung_kurz, lauf["runden"], {**anfrage, "messages": _ohne_bilder(nachrichten)},
                             None, int((time.monotonic() - t0) * 1000), meldung)
             raise fehler(meldung) from None
+        kosten = _kosten_usd(roh.headers)
+        if kosten is None:
+            lauf["kosten_vollstaendig"] = False
+        else:
+            lauf["kosten_usd"] = round(lauf["kosten_usd"] + kosten, 6)
         _protokollieren(lauf["lauf_id"], rechnung_id, rechnung_kurz, lauf["runden"], {**anfrage, "messages": _ohne_bilder(nachrichten)},
-                        antwort, int((time.monotonic() - t0) * 1000))
+                        antwort, int((time.monotonic() - t0) * 1000), kosten_usd=kosten)
         if antwort.usage:
             lauf["tokens_ein"] += antwort.usage.prompt_tokens or 0
             lauf["tokens_aus"] += antwort.usage.completion_tokens or 0
@@ -477,6 +518,9 @@ def _dialog(rechnung_id: str, system: str, auftrag: Callable[[], str], tools: li
         denken = getattr(msg, "reasoning_content", None) or (getattr(msg, "model_extra", None) or {}).get("reasoning_content")
         if denken:  # DeepSeek: im Denkmodus innerhalb einer Werkzeug-Runde zurückgeben
             a_msg["reasoning_content"] = denken
+        bloecke = getattr(msg, "thinking_blocks", None) or (getattr(msg, "model_extra", None) or {}).get("thinking_blocks")
+        if bloecke:  # Anthropic über den Proxy: Denkblöcke bei Werkzeug-Nutzung unverändert zurückgeben
+            a_msg["thinking_blocks"] = bloecke
         nachrichten.append(a_msg)
 
         if not aufrufe:

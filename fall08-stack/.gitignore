@@ -12,5 +12,8 @@ __pycache__/
 # Kennzahlen-Exporte (enthalten Szenario-Daten, nicht einchecken)
 exports/
 
+# Lauf-Log des Modellvergleichs (laeufe.jsonl, laeufe.xlsx) – Ergebnisse, nicht einchecken
+benchmark-laeufe/
+
 # Musterlösung der Evaluation (nicht öffentlich). Wird im Leitstand gepflegt und dort als CSV exportiert.
 leitstand/musterloesung.csv

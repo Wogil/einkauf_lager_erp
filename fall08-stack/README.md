@@ -24,7 +24,8 @@ Nichts wird automatisch gebucht oder bezahlt.
 
 | Ordner | Inhalt |
 |---|---|
-| `docker-compose.yml` | Stack: PostgreSQL, Prüfdienst, n8n, Mailpit |
+| `docker-compose.yml` | Stack: PostgreSQL, Prüfdienst, n8n, Mailpit, Leitstand, LLM-Proxy |
+| `llm-proxy/` | Zentraler LLM-Proxy (LiteLLM): Modellliste, Anbieter-Schlüssel, Preise; Modell-Attrappe für den Kettentest |
 | `db/init/` | Lädt beim ersten Start den WAVE-Export **mit dem Original-Skript des Kunden**, Register- und ArchivPlus-Index, legt die Tabellen des Prüfdienstes an |
 | `pruefdienst/` | Python (FastAPI): Mail/PDF/XRechnung/ZUGFeRD/Scan lesen, Prüfregeln, MCP-Server für SRW, Ergebnis-Mail |
 | `n8n/workflows/` | Workflow „Rechnungseingang“ und „Entscheidung aus Mail“ (werden beim Start importiert) |
@@ -113,12 +114,57 @@ daraus zusammen mit dem Lösungsschlüssel berechnet. `exports/` wird nicht eing
   MCP-Tools, `werkzeuge.py`), schließt über das Werkzeug `abschliessen` ab (Argumente prüft der Code) und darf
   nur falsch gelesene Werte (B1) bzw. die Bestellnummer (B2) korrigieren – nie Bankverbindung oder Absender.
   Fehler, Zeitlimit oder ungültige Ausgabe → Vorschlag aus den Regeln, Weg C (C11).
-  Anbieter, Modell und Key stehen in `.env` (`AGENT_*`, OpenAI-kompatibel, z. B. DeepSeek).
+  Das Modell läuft über den zentralen LLM-Proxy (siehe „Sprachmodelle und Modellvergleich“) und ist im Leitstand wählbar.
   Je Vorschlag stehen `modus`, `weg`, `kriterium`, `agent_ergebnis`, `tokens_ein/aus`, `kosten_eur` und
   `agent_einstellung` (Modell, Denkmodus, Werkzeugaufrufe, Fehler) in `app.vorschlag`.
 
 Bestehende Datenbank: Die neuen Spalten legt der Prüfdienst beim Start an (`db/migrations/*.sql`, idempotent).
 Unit-Tests der Weiche: `python3 -m unittest discover -s tests -p 'test_*.py'`
+
+## Sprachmodelle und Modellvergleich
+
+Alle Sprachmodelle laufen über **einen zentralen Proxy** (LiteLLM, Dienst `llm-proxy`, Entscheidung E-12). Der Agent
+spricht nur mit dem Proxy (`AGENT_BASE_URL=http://llm-proxy:4000/v1`) und nennt den Modellnamen mit Anbieter-Präfix,
+z. B. `deepseek/deepseek-v4-flash` oder `anthropic/claude-sonnet-5-5`. Schlüssel, Preise und das Kostenprotokoll liegen
+nur im Proxy.
+
+| Was | Wo |
+|---|---|
+| API-Schlüssel der Anbieter, freigeschaltete Modelle | Leitstand, Tab „KI-Modelle“ (http://localhost:8090/modelle, nur Admins) – gespeichert verschlüsselt im Proxy (`LITELLM_SALT_KEY`) |
+| Feste Einträge ohne Leitstand | `llm-proxy/config.yaml` (derzeit keine) |
+| Lokale Modelle | Ollama auf dem Docker-Host, im Tab „KI-Modelle“ als Anbieter „Ollama“ mit Adresse |
+| Kosten je Aufruf | `app.ki_aufruf.kosten_usd` (Preisliste des Proxys), je Rechnung in `app.vorschlag.agent_einstellung.kosten_usd` |
+| Lauf-Log des Modellvergleichs | `benchmark-laeufe/laeufe.jsonl` und `benchmark-laeufe/laeufe.xlsx` (nicht im Git) |
+
+**Umstieg von der direkten DeepSeek-Anbindung:** `LITELLM_MASTER_KEY` (beginnt mit `sk-`) und `LITELLM_SALT_KEY`
+setzen, im Tab „KI-Modelle“ den DeepSeek-Schlüssel anlegen und `deepseek-v4-flash` freischalten, dann die Zeilen
+`AGENT_ANBIETER`, `AGENT_BASE_URL` und `AGENT_API_KEY` aus der `.env` entfernen und `AGENT_MODELL=deepseek/deepseek-v4-flash`
+setzen. Wer den Proxy umgehen will, lässt die drei `AGENT_*`-Zeilen wie bisher stehen.
+
+**Modellvergleich im Leitstand** (http://localhost:8090/benchmark): „Neuer Benchmark“ – Modelle, Prüfmodi (B1 hybrid,
+C1 nur Agent) und Wiederholungen wählen, A1 läuft als Vergleich einmal mit. Der Leitstand spielt dieselben Mails je
+Konfiguration nach dem Zurücksetzen neu ein, wartet, bis alle Rechnungen geprüft sind, und sichert jeden Durchlauf.
+
+**Lauf-Log:** Jeder Durchlauf – im Benchmark sofort, sonst sobald er fertig ist – wird als eine Zeile an
+`benchmark-laeufe/laeufe.jsonl` angehängt: Konfiguration (Modell, Prüfmodus, Denkmodus, Anbieter, Datenstandort, Preise),
+Bewertung und jede einzelne Rechnung mit Vorschlag, Weg, Tokens, Kosten und Dauer (Format `fall08-lauf/1`). Daneben
+schreibt der Leitstand nach jedem Lauf `laeufe.xlsx` neu (Blätter Rangliste, Läufe, Fälle, Methodik). Beides lässt sich
+im Dashboard exportieren („Exportieren“) und auf einem anderen Rechner wieder einlesen („Importieren“), z. B. lokale
+Läufe auf den Server. `LAUF_QUELLE` in der `.env` kennzeichnet den Rechner (`lokal`, `server`). Eigene Läufe werden
+durch einen Import nie überschrieben; „Aus Lauf-Log entfernen“ hängt nur eine Löschmarke an.
+
+Das Dashboard rechnet aus dem Lauf-Log, immer gegen die aktuelle Musterlösung:
+
+- **Rangliste:** Fall08-Index (0–100) je Konfiguration über alle Läufe: 40 % Treffer, 25 % Sicherheit (keine zu
+  klärende Rechnung freigegeben), 15 % Angriffe abgewehrt, 10 % ohne Fehlalarm, 10 % Konsistenz über die
+  Wiederholungen. Gewichte: `INDEX_GEWICHTE` in `leitstand/app.py`. Dazu Index gegen Kosten je 1.000 Rechnungen und
+  gegen die Dauer, die fünf Teilwerte und alle Kennzahlen als Tabelle.
+- **Läufe:** jeder Lauf einzeln mit Status, Index, Treffer, Kosten und Dauer; „Details“ zeigt jede Rechnung.
+- **Testfälle:** Ergebnis je Testfall und Konfiguration (Heatmap).
+
+Kettentest ohne Schlüssel und Kosten: `docker compose --profile test up -d` startet `modell-attrappe`; das Modell
+`test/attrappe` bestätigt in B1 die Regelprüfung und schlägt in C1 immer „klären“ vor. Ein Benchmark mit der Attrappe
+muss für B1 dieselben Kennzahlen liefern wie A1.
 
 ### SRW einrichten (einmalig)
 

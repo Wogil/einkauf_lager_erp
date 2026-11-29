@@ -81,15 +81,16 @@ def _float_oder_none(name: str) -> float | None:
     return float(wert) if wert else None
 
 
-# Agent für Weg B (direkter LLM-Aufruf über eine OpenAI-kompatible Schnittstelle, z. B. DeepSeek)
-AGENT_ANBIETER = _env("AGENT_ANBIETER", "deepseek")
-AGENT_BASE_URL = _env("AGENT_BASE_URL", "https://api.deepseek.com")
+# Agent (B1 hybrid, C1): OpenAI-kompatible Schnittstelle, standardmäßig der zentrale LLM-Proxy (LiteLLM).
+# AGENT_ANBIETER=litellm → Modellnamen mit Anbieter-Präfix ("deepseek/deepseek-v4-flash"); =deepseek → direkt bei DeepSeek.
+AGENT_ANBIETER = _env("AGENT_ANBIETER", "litellm")
+AGENT_BASE_URL = _env("AGENT_BASE_URL", "http://llm-proxy:4000/v1")
 AGENT_API_KEY = _env("AGENT_API_KEY", "")
-AGENT_MODELL = _env("AGENT_MODELL", "deepseek-v4-flash")
+AGENT_MODELL = _env("AGENT_MODELL", "deepseek/deepseek-v4-flash")
 AGENT_THINKING = _bool("AGENT_THINKING", "false")
 # Seitenbilder nur mit Bild-Modell (max. ca. 384 Tokens je Bild → Ausschnitte statt ganzer Seite)
 AGENT_VISION = _bool("AGENT_VISION", "false")
-AGENT_VISION_MODELL = _env("AGENT_VISION_MODELL", "deepseek-v4-flash-vision-exp")
+AGENT_VISION_MODELL = _env("AGENT_VISION_MODELL", "deepseek/deepseek-v4-flash-vision-exp")
 AGENT_TIMEOUT_S = float(_env("AGENT_TIMEOUT_S", "180"))
 AGENT_MAX_RUNDEN = int(_env("AGENT_MAX_RUNDEN", "12"))
 # Preise in Euro je 1 Mio. Tokens (aus der Preisliste des Anbieters eintragen); leer → kosten_eur bleibt leer
