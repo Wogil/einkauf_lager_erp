@@ -1,0 +1,883 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fall 08 Leitstand</title>
+<style>
+  :root {
+    --bg:#f3f2ef; --karte:#ffffff; --text:#1d1d1b; --leise:#6e6c68; --linie:#e2e0db; --flaeche:#f7f6f3; --code:#f7f6f3;
+    --akzent:#1d1d1b; --akzent-text:#ffffff;
+    --gruen:#067647; --gruen-bg:#ecfdf3; --gelb:#b54708; --gelb-bg:#fffaeb; --rot:#b42318; --rot-bg:#fef3f2;
+    --blau:#175cd3; --blau-bg:#eff8ff; --violett:#6941c6; --violett-bg:#f4f3ff;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    color-scheme: light dark;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg:#161615; --karte:#1f1f1d; --text:#ecebe8; --leise:#a09d97; --linie:#33322f; --flaeche:#262624; --code:#191918;
+      --akzent:#ecebe8; --akzent-text:#161615;
+      --gruen:#47cd89; --gruen-bg:#0b2a1b; --gelb:#fdb022; --gelb-bg:#2e2008; --rot:#f97066; --rot-bg:#33110f;
+      --blau:#84caff; --blau-bg:#0f2540; --violett:#bdb4fe; --violett-bg:#221a40;
+    }
+  }
+  * { box-sizing:border-box; }
+  [hidden] { display:none !important; }  /* sonst blendet display:flex/grid ausgeblendete Felder wieder ein */
+  html { -webkit-text-size-adjust:100%; }
+  body { margin:0; background:var(--bg); color:var(--text); font:14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  a { color:inherit; }
+  button { font:inherit; color:inherit; }
+  .wrap { max-width:1240px; margin:0 auto; padding:0 16px; }
+  .raum { flex:1; }
+
+  main.wrap { padding-top:24px; padding-bottom:64px; }
+  .karte { background:var(--karte); border:1px solid var(--linie); border-radius:14px; padding:20px; margin-bottom:20px; }
+  .karte > h2 { margin:0 0 4px; font-size:17px; }
+  .unter { color:var(--leise); margin:0 0 16px; }
+  .zeile { display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
+
+  .chips { display:flex; gap:6px; flex-wrap:wrap; }
+  .chip { display:inline-flex; align-items:center; gap:6px; border-radius:999px; padding:2px 10px; font-size:12px; font-weight:600; background:var(--flaeche); color:var(--leise); white-space:nowrap; }
+  .chip b { color:var(--text); font-weight:600; }
+
+  .auswahl { display:grid; grid-template-columns:repeat(auto-fit, minmax(210px, 1fr)); gap:10px; margin-bottom:14px; }
+  .auswahl label { border:1px solid var(--linie); border-radius:10px; padding:12px 14px; cursor:pointer; display:block; }
+  .auswahl label:has(input:checked) { border-color:var(--akzent); box-shadow:0 0 0 1px var(--akzent); }
+  .auswahl input { position:absolute; opacity:0; pointer-events:none; }
+  .auswahl strong { display:block; }
+  .auswahl small { color:var(--leise); }
+
+  .knopf { border:0; border-radius:9px; padding:10px 18px; font-weight:600; cursor:pointer; background:var(--akzent); color:var(--akzent-text); }
+  .knopf:disabled { opacity:.45; cursor:not-allowed; }
+  .knopf.zweit { background:transparent; color:var(--text); border:1px solid var(--linie); }
+  .knopf.klein { padding:6px 11px; font-size:13px; }
+  .haken { display:flex; gap:8px; align-items:flex-start; }
+  .haken input { margin-top:3px; }
+  .modi { display:grid; grid-template-columns:repeat(auto-fit, minmax(200px, 1fr)); gap:8px; margin-bottom:10px; }
+  .modi label { border:1px solid var(--linie); border-radius:10px; padding:10px 12px; cursor:pointer; display:block; background:var(--karte); }
+  .modi label:has(input:checked) { border-color:var(--akzent); box-shadow:0 0 0 1px var(--akzent); }
+  .modi input { position:absolute; opacity:0; pointer-events:none; }
+  .modi strong { display:block; }
+  .modi small { color:var(--leise); }
+  .gedimmt { opacity:.45; }
+  .agentwahl { display:flex; gap:12px 20px; align-items:flex-end; flex-wrap:wrap; padding:12px 14px; background:var(--flaeche); border-radius:10px; margin-bottom:14px; }
+  .agentwahl label.feld { display:flex; flex-direction:column; gap:4px; font-size:12px; font-weight:600; color:var(--leise); }
+  select { font:inherit; font-size:14px; padding:8px 10px; border:1px solid var(--linie); border-radius:8px; background:var(--karte); color:var(--text); min-width:260px; max-width:100%; }
+  .agentwahl .haken { padding-bottom:8px; }
+  .aktiv-zeile td { background:var(--flaeche); }
+  .ist-ok { box-shadow:inset 3px 0 0 var(--gruen); }
+  .ist-falsch { box-shadow:inset 3px 0 0 var(--rot); }
+  .ist-fehlt { box-shadow:inset 3px 0 0 var(--linie); }
+  .best { color:var(--gruen); font-weight:700; }
+  .schlecht { color:var(--rot); font-weight:700; }
+  .dl-liste { display:grid; gap:6px; }
+  .dl { display:flex; gap:10px; align-items:flex-start; border:1px solid var(--linie); border-radius:10px; padding:10px 12px; cursor:pointer; }
+  .dl:has(input:checked) { border-color:var(--akzent); box-shadow:0 0 0 1px var(--akzent); }
+  .dl input { margin-top:3px; }
+  .kpi th, .kpi td { white-space:nowrap; }
+  .kpi td:first-child { white-space:normal; min-width:200px; }
+  .kpi tr.gruppe td { font-size:12px; font-weight:700; color:var(--leise); text-transform:uppercase; letter-spacing:.04em; padding-top:18px; border-bottom:0; }
+  .matrix { border-collapse:collapse; font-size:12px; }
+  .matrix td, .matrix th { padding:2px 6px; border:1px solid var(--linie); text-align:center; }
+  .formular { display:grid; grid-template-columns:repeat(auto-fit, minmax(170px, 1fr)); gap:10px; padding:12px; background:var(--flaeche); border-radius:10px; }
+  .formular label { display:flex; flex-direction:column; gap:4px; font-size:12px; font-weight:600; color:var(--leise); }
+  .formular input, .formular textarea, .formular select { font:inherit; font-size:14px; padding:7px 9px; border:1px solid var(--linie); border-radius:8px; background:var(--karte); color:var(--text); min-width:0; }
+  .formular .breit { grid-column:1 / -1; }
+  .neu-pw { margin-top:12px; border-radius:10px; padding:12px 14px; background:var(--gruen-bg); color:var(--gruen); }
+  .neu-pw code { font-family:var(--mono); font-size:15px; font-weight:700; color:var(--text); background:var(--karte); padding:2px 8px; border-radius:6px; user-select:all; }
+  .team-knoepfe { display:flex; gap:6px; flex-wrap:wrap; justify-content:flex-end; }
+  .hinweis { border-radius:10px; padding:10px 14px; background:var(--gelb-bg); color:var(--gelb); margin-bottom:14px; font-weight:500; }
+
+  .fortschritt { height:6px; border-radius:99px; background:var(--flaeche); overflow:hidden; flex:1; min-width:140px; }
+  .fortschritt > div { height:100%; background:var(--akzent); transition:width .3s ease; }
+
+  table { border-collapse:collapse; width:100%; }
+  th { text-align:left; font-size:12px; color:var(--leise); font-weight:600; padding:8px 10px; border-bottom:1px solid var(--linie); white-space:nowrap; }
+  td { padding:10px; border-bottom:1px solid var(--linie); vertical-align:top; }
+  tr:last-child td { border-bottom:0; }
+  .tabelle { overflow-x:auto; margin:0 -20px; padding:0 20px; }
+  .leise { color:var(--leise); }
+  .klein { font-size:12px; }
+  .zahl { font-variant-numeric:tabular-nums; text-align:right; white-space:nowrap; }
+  .mono { font-family:var(--mono); font-size:12px; }
+  .nowrap { white-space:nowrap; }
+
+  .pill { display:inline-block; border-radius:6px; padding:1px 8px; font-size:12px; font-weight:700; white-space:nowrap; }
+  .p-freigeben, .p-A, .p-zutreffend, .p-aufgeloest { background:var(--gruen-bg); color:var(--gruen); }
+  .p-klaeren, .p-B, .p-zu_streng { background:var(--gelb-bg); color:var(--gelb); }
+  .p-ablehnen, .p-C, .p-zu_mild, .p-nicht_aufgeloest, .p-fehler { background:var(--rot-bg); color:var(--rot); }
+  .p-vorschlag_falsch { background:var(--violett-bg); color:var(--violett); }
+  .p-neutral { background:var(--flaeche); color:var(--leise); }
+  .p-laeuft { background:var(--blau-bg); color:var(--blau); }
+
+  details.mails { margin-top:14px; }
+  details.mails summary { cursor:pointer; color:var(--leise); font-weight:600; }
+  .mailliste { max-height:420px; overflow:auto; border:1px solid var(--linie); border-radius:10px; margin-top:10px; }
+  .mailliste td, .mailliste th { padding:6px 10px; }
+  .mailliste th { position:sticky; top:0; background:var(--karte); }
+
+  /* KI-Anfragen */
+  .ki { display:grid; grid-template-columns:minmax(260px, 340px) 1fr; gap:20px; align-items:start; }
+  @media (max-width: 900px) { .ki { grid-template-columns:1fr; } }
+  .laeufe { padding:6px; max-height:calc(100vh - 128px); overflow:auto; position:sticky; top:112px; }
+  @media (max-width: 900px) { .laeufe { position:static; max-height:none; } }
+  .lauf { display:block; text-decoration:none; padding:10px 12px; border-radius:10px; }
+  .lauf:hover { background:var(--flaeche); }
+  .lauf[aria-current="true"] { background:var(--flaeche); box-shadow:inset 3px 0 0 var(--akzent); }
+  .lauf .t { font-weight:600; }
+  .leer { color:var(--leise); padding:24px; text-align:center; }
+
+  .block { border:1px solid var(--linie); border-radius:12px; margin-bottom:12px; overflow:hidden; }
+  .block > summary, .block > .bkopf { list-style:none; cursor:pointer; padding:12px 14px; display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+  .block > summary::-webkit-details-marker { display:none; }
+  .block > summary::before { content:"▸"; color:var(--leise); transition:transform .15s; }
+  .block[open] > summary::before { transform:rotate(90deg); }
+  .block .inhalt { padding:0 14px 14px; }
+  .titel { font-weight:700; }
+  pre { margin:0; background:var(--code); border:1px solid var(--linie); border-radius:8px; padding:12px; font:12px/1.55 var(--mono);
+        white-space:pre-wrap; word-break:break-word; overflow:auto; max-height:520px; }
+  pre.kurz { max-height:220px; }
+  .nachricht { border-left:3px solid var(--linie); padding:2px 0 2px 12px; margin:12px 0; }
+  .nachricht .rolle { font-size:12px; font-weight:700; color:var(--leise); text-transform:uppercase; letter-spacing:.04em; margin-bottom:6px; }
+  .n-tool { border-color:var(--blau); }
+  .n-user { border-color:var(--violett); }
+  .n-assistant { border-color:var(--gruen); }
+  .n-denken { border-color:var(--gelb); }
+  .aufruf { background:var(--flaeche); border-radius:8px; padding:8px 10px; margin-top:8px; }
+  .aufruf .fn { font-family:var(--mono); font-weight:700; font-size:12px; }
+  .http { font-family:var(--mono); font-size:12px; font-weight:700; }
+  .meta { display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:10px 18px; margin:6px 0 16px; }
+  .meta div span { display:block; font-size:12px; color:var(--leise); }
+  .meta div b { font-weight:600; word-break:break-word; }
+  .werkzeuge { display:grid; gap:8px; }
+  .roh summary { cursor:pointer; color:var(--leise); font-weight:600; font-size:13px; margin-top:10px; }
+  .roh pre { margin-top:8px; }
+  .toast { position:fixed; bottom:20px; left:50%; transform:translateX(-50%); background:var(--akzent); color:var(--akzent-text); padding:10px 16px; border-radius:10px; font-weight:600; opacity:0; transition:opacity .2s; pointer-events:none; }
+  .toast.an { opacity:1; }
+  @media (max-width: 640px) { .karte { padding:16px; border-radius:12px; } .tabelle { margin:0 -16px; padding:0 16px; } }
+</style>
+</head>
+<body>
+<header id="kopf"></header>
+<script src="/static/kopf.js"></script>
+
+<main class="wrap">
+  <section id="seite-durchlauf">
+    <div class="karte">
+      <div class="zeile" style="justify-content:space-between;align-items:flex-start">
+        <div>
+          <h2>Durchlauf starten</h2>
+          <p class="unter">Spielt Mails aus dem Postfach rechnungseingang@ über den n8n-Webhook ein, chronologisch, wie echte Eingänge.</p>
+        </div>
+        <div class="chips" id="einstellung"></div>
+      </div>
+      <div id="modus-hinweis"></div>
+      <div class="klein leise" style="font-weight:600;margin-bottom:6px">Prüfmodus</div>
+      <div class="modi" id="modi"></div>
+      <div class="agentwahl" id="agentwahl">
+        <label class="feld" for="modell">Modell des KI-Agenten (B1, C1)<select id="modell" disabled><option>Lade …</option></select></label>
+        <label class="haken"><input type="checkbox" id="denken" disabled><span><b>Denkmodus</b></span></label>
+        <span class="klein leise" id="agent-quelle" style="padding-bottom:8px"></span>
+      </div>
+      <div class="auswahl" id="auswahl"></div>
+      <label class="haken"><input type="checkbox" id="zurueck" checked>
+        <span><b>Vorher zurücksetzen</b> <span class="leise">– löscht Vorgänge, Vorschläge und Entscheidungen des Prüfdienstes und leert Mailpit.
+        Ohne Zurücksetzen überspringt n8n bereits verarbeitete Mails. Die KI-Anfragen bleiben erhalten.</span></span></label>
+      <div class="zeile" style="margin-top:16px">
+        <button class="knopf" id="start">Durchlauf starten</button>
+        <button class="knopf zweit" id="abbrechen" hidden>Abbrechen</button>
+        <div class="fortschritt" id="balken" hidden><div style="width:0"></div></div>
+        <span class="leise" id="fortschritt-text"></span>
+      </div>
+      <details class="mails" id="mails-details">
+        <summary>Mails im Postfach anzeigen und einzeln auswählen</summary>
+        <div class="zeile" style="margin-top:10px">
+          <button class="knopf zweit klein" data-alle="rechnung">Nur Rechnungsmails</button>
+          <button class="knopf zweit klein" data-alle="alle">Alle</button>
+          <button class="knopf zweit klein" data-alle="keine">Keine</button>
+        </div>
+        <div class="mailliste"><table><thead><tr><th></th><th>Datum</th><th>Absender</th><th>Betreff</th><th>Anhänge</th></tr></thead><tbody id="mails"></tbody></table></div>
+      </details>
+    </div>
+
+    <div class="karte">
+      <div class="zeile" style="justify-content:space-between">
+        <div>
+          <h2>Ergebnisse</h2>
+          <p class="unter" id="zahlen">–</p>
+        </div>
+        <div class="zeile">
+          <button class="knopf zweit klein" id="nur-zuruecksetzen">Zurücksetzen</button>
+        </div>
+      </div>
+      <div class="tabelle">
+        <table>
+          <thead><tr><th>Eingang</th><th>Rechnung</th><th class="zahl">Brutto</th><th>Weg / Modus</th><th>Vorschlag</th><th title="Vom Eingang im Prüfdienst bis zum Vorschlag">Zeit</th><th>Agent</th><th>Entscheidung</th><th></th></tr></thead>
+          <tbody id="vorgaenge"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <section id="seite-vergleich" hidden>
+    <div class="karte">
+      <div class="zeile" style="justify-content:space-between;align-items:flex-start">
+        <div>
+          <h2>Durchläufe vergleichen</h2>
+          <p class="unter">Bis zu sechs Durchläufe wählen. Ergebnisse werden je Durchlauf gesichert und bleiben beim Zurücksetzen erhalten.
+          Für einen Modellvergleich: Modell wählen, Durchlauf mit Zurücksetzen starten, dann das nächste Modell.</p>
+        </div>
+        <a class="knopf zweit klein" href="/api/muster.csv" style="text-decoration:none">Musterlösung als CSV</a>
+      </div>
+      <div class="dl-liste" id="dl-liste"><div class="leer">Lade …</div></div>
+    </div>
+    <div class="karte" id="kpi-karte" hidden>
+      <h2>Kennzahlen</h2>
+      <p class="unter">Nach Evaluationskonzept, Abschnitt 4, gemessen an der Musterlösung. Grün = bester Wert der gewählten Durchläufe.</p>
+      <div class="tabelle"><table class="kpi" id="kpi"></table></div>
+    </div>
+    <div class="karte" id="muster-karte">
+      <div class="zeile" style="justify-content:space-between">
+        <div>
+          <h2>Rechnungen mit Musterlösung</h2>
+          <p class="unter" id="muster-info">–</p>
+        </div>
+        <div class="zeile">
+          <select id="filter-kat" aria-label="Fehlerart"><option value="">Alle Fehlerarten</option></select>
+          <label class="haken"><input type="checkbox" id="nur-abw"><span>Nur Abweichungen</span></label>
+        </div>
+      </div>
+      <div class="tabelle"><table><thead id="vg-kopf"></thead><tbody id="vg"></tbody></table></div>
+    </div>
+  </section>
+
+  <section id="seite-team" hidden>
+    <div class="karte" id="team-ich"></div>
+    <div class="karte" id="team-verwaltung" hidden>
+      <h2>Zugänge</h2>
+      <p class="unter">Jede Person bekommt einen eigenen Zugang. Er gilt für Leitstand, n8n, Mailpit und Prüfdienst (n8n fragt danach zusätzlich nach seinem eigenen Login).
+        Das Passwort erscheint nur einmal – bitte direkt weitergeben, nicht in Gruppen-Chats posten.</p>
+      <form class="formular" id="team-neu" style="margin-bottom:12px">
+        <label>Name (Login)<input name="name" required pattern="[a-z0-9_\-]{2,32}" placeholder="z. B. anna" autocapitalize="none" spellcheck="false"></label>
+        <label>Klarname<input name="anzeige" placeholder="z. B. Anna Schmidt"></label>
+        <label class="haken" style="flex-direction:row;align-items:flex-end;gap:8px;padding-bottom:8px"><input type="checkbox" name="admin"><span>Admin (darf Zugänge verwalten)</span></label>
+        <div style="display:flex;align-items:flex-end"><button class="knopf" type="submit">Zugang anlegen</button></div>
+      </form>
+      <div id="team-pw"></div>
+      <div class="tabelle"><table><thead><tr><th>Name</th><th>Rolle</th><th>Angelegt</th><th>Letzte Anmeldung</th><th></th></tr></thead><tbody id="team-liste"></tbody></table></div>
+    </div>
+    <div class="karte">
+      <h2>Protokoll</h2>
+      <p class="unter">Wer hat wann einen Durchlauf gestartet, den Prüfmodus oder das Modell umgestellt, zurückgesetzt oder die Musterlösung geändert. Modus und Modell gelten für alle.</p>
+      <div class="tabelle"><table><thead><tr><th>Zeit</th><th>Wer</th><th>Was</th></tr></thead><tbody id="protokoll"></tbody></table></div>
+    </div>
+  </section>
+
+  <section id="seite-ki" hidden>
+    <div class="karte" id="ki-statistik"><div class="leer">Lade …</div></div>
+    <div class="ki">
+      <div class="karte laeufe" id="laeufe"><div class="leer">Lade …</div></div>
+      <div id="lauf-detail"><div class="karte leer">Links einen Agent-Lauf wählen. Jeder Lauf ist eine Rechnung in Weg B; er besteht aus mehreren API-Aufrufen.</div></div>
+    </div>
+  </section>
+</main>
+<div class="toast" id="toast"></div>
+
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const zahl = (x, d=0) => x == null ? '–' : Number(x).toLocaleString('de-DE', {minimumFractionDigits:d, maximumFractionDigits:d});
+const euro = x => x == null || x === '' ? '–' : zahl(x, 2) + ' €';
+const zeit = t => t ? new Date(t).toLocaleString('de-DE', {day:'2-digit', month:'2-digit', year:'2-digit', hour:'2-digit', minute:'2-digit'}) : '–';
+const uhr = t => t ? new Date(t).toLocaleTimeString('de-DE', {hour:'2-digit', minute:'2-digit', second:'2-digit'}) : '–';
+const TEXT = {freigeben:'freigeben', klaeren:'klären', ablehnen:'ablehnen', vorschlag_falsch:'Vorschlag falsch',
+              aufgeloest:'aufgelöst', nicht_aufgeloest:'nicht aufgelöst', zutreffend:'zutreffend', zu_streng:'zu streng', zu_mild:'zu mild'};
+const pill = (wert, text) => wert ? `<span class="pill p-${esc(wert)}">${esc(text ?? TEXT[wert] ?? wert)}</span>` : '';
+function toast(t) { const e = $('#toast'); e.textContent = t; e.classList.add('an'); clearTimeout(toast.t); toast.t = setTimeout(() => e.classList.remove('an'), 2600); }
+
+async function api(pfad, opt={}) {
+  const r = await fetch(pfad, {headers:{'Content-Type':'application/json'}, ...opt});
+  if (r.status === 401) { location.href = '/login?weiter=' + encodeURIComponent(location.pathname + location.hash); throw new Error('abgemeldet'); }
+  if (!r.ok) { let m = r.statusText; try { m = (await r.json()).detail || m; } catch {} throw new Error(m); }
+  return r.json();
+}
+
+let INFO = null, MAILS = [], gewaehlt = new Set(), voreinstellung = 'demo';
+
+// ------------------------------------------------------------------ Kopf
+async function kopf() {
+  INFO = await api('/api/info');
+  const E = INFO.einstellung;
+  $('#einstellung').innerHTML = '';
+  if (E.PRUEFMODUS === 'srw')
+    $('#modus-hinweis').innerHTML = `<div class="hinweis">PRUEFMODUS=srw in der .env: n8n steuert den externen SRW-Agenten. Die Auswahl A1 / B1 / C1 wirkt erst, wenn PRUEFMODUS in der .env auf regeln, mehrstufig oder agent steht.</div>`;
+  modiZeichnen();
+}
+
+// ------------------------------------------------------------------ Modell
+const sek = ms => ms == null ? '–' : zahl(ms / 1000, 1) + ' s';
+const modellText = (m, t) => `${m || '?'}${t ? ' · Denkmodus' : ''}`;
+let AGENT = null;
+async function agentwahl() {
+  let d;
+  try { d = await api('/api/modelle'); } catch (e) { $('#agent-quelle').textContent = e.message; return; }
+  AGENT = d.aktuell;
+  $('#modell').innerHTML = d.modelle.map(m => `<option value="${esc(m.id)}" ${m.id === AGENT.modell ? 'selected' : ''}>${esc(m.name)}${m.name !== m.id && !m.name.includes(m.id) ? ' – ' + esc(m.id) : ''}</option>`).join('');
+  $('#denken').checked = !!AGENT.thinking;
+  $('#modell').disabled = $('#denken').disabled = AGENT.vision;
+  const env = `.env: ${esc(modellText(AGENT.env.modell, AGENT.env.thinking))}`;
+  $('#agent-quelle').innerHTML = (AGENT.vision ? 'AGENT_VISION ist an: Modell kommt aus AGENT_VISION_MODELL. ' : '')
+    + (AGENT.quelle === 'leitstand' ? `Gilt ab dem nächsten Agent-Lauf. <a href="#" id="agent-env">Zurück zur .env</a> (${env})` : `Wert aus der .env. Änderung gilt ab dem nächsten Agent-Lauf.`)
+    + (d.fehler ? ` <span style="color:var(--rot)">${esc(d.fehler)}</span>` : '');
+  const z = $('#agent-env');
+  if (z) z.addEventListener('click', async e => { e.preventDefault(); await api('/api/einstellung', {method:'POST', body: JSON.stringify({zuruecksetzen:true})}); toast('Wieder Werte aus der .env'); agentwahl(); });
+}
+async function agentSpeichern() {
+  try {
+    const a = await api('/api/einstellung', {method:'POST', body: JSON.stringify({modell: $('#modell').value, thinking: $('#denken').checked})});
+    toast(`Agent: ${modellText(a.modell, a.thinking)}`);
+  } catch (e) { toast(e.message); }
+  agentwahl();
+}
+$('#modell').addEventListener('change', agentSpeichern);
+$('#denken').addEventListener('change', agentSpeichern);
+
+// ------------------------------------------------------------------ Prüfmodus
+const modusText = m => { const x = INFO?.modi?.[m]; return x ? `${x.kurz} · ${x.name}` : (m || '–'); };
+function modiZeichnen() {
+  const P = INFO.pruefmodus;
+  $('#modi').innerHTML = Object.entries(INFO.modi).map(([k, m]) => `<label><input type="radio" name="modus" value="${k}" ${P.modus === k ? 'checked' : ''}>
+    <strong>${esc(m.kurz)} · ${esc(m.name)}</strong><small>${esc(m.text)}</small></label>`).join('');
+  $('#agentwahl').classList.toggle('gedimmt', P.modus === 'regeln');
+}
+$('#modi').addEventListener('change', async e => {
+  if (e.target.name !== 'modus') return;
+  try {
+    INFO.pruefmodus = await api('/api/pruefmodus', {method:'POST', body: JSON.stringify({modus: e.target.value})});
+    toast(`Prüfmodus: ${modusText(INFO.pruefmodus.modus)} – gilt ab der nächsten Mail`);
+  } catch (err) { toast(err.message); }
+  modiZeichnen();
+});
+
+// Laufender Durchschnitt: Einträge chronologisch, je Schlüssel (z. B. Modell) getrennt. Rückgabe: Map id → {schnitt, n}
+function laufenderSchnitt(liste, {id, wert, zeitpunkt, schluessel = () => ''}) {
+  const summe = {}, out = new Map();
+  [...liste].filter(x => wert(x) != null).sort((a, b) => new Date(zeitpunkt(a)) - new Date(zeitpunkt(b))).forEach(x => {
+    const k = schluessel(x), s = summe[k] ||= {sum: 0, n: 0};
+    s.sum += Number(wert(x)); s.n += 1;
+    out.set(id(x), {schnitt: s.sum / s.n, n: s.n});
+  });
+  return out;
+}
+
+// ------------------------------------------------------------------ Auswahl
+const VOREINSTELLUNGEN = {
+  demo:     {titel:'Demo', text:'4 Rechnungen: Weg A, Weg C ohne Agent, zweimal Weg B mit Agent', filter: m => m.demo},
+  rechnung: {titel:'Alle Rechnungsmails', text:'', filter: m => m.art === 'rechnung'},
+  alle:     {titel:'Ganzes Postfach', text:'auch Mails ohne Rechnung (n8n sortiert sie aus)', filter: () => true},
+  eigene:   {titel:'Eigene Auswahl', text:'unten einzelne Mails wählen', filter: null},
+};
+function auswahlZeichnen() {
+  $('#auswahl').innerHTML = Object.entries(VOREINSTELLUNGEN).map(([k, v]) => {
+    const n = v.filter ? MAILS.filter(v.filter).length : gewaehlt.size;
+    const text = k === 'rechnung' ? `${n} Mails mit Rechnung oder Bankänderung` : v.text;
+    return `<label><input type="radio" name="vor" value="${k}" ${voreinstellung === k ? 'checked' : ''}>
+      <strong>${esc(v.titel)} · ${n}</strong><small>${esc(text)}</small></label>`;
+  }).join('');
+}
+function mailsZeichnen() {
+  $('#mails').innerHTML = MAILS.map(m => `<tr>
+    <td><input type="checkbox" data-datei="${esc(m.datei)}" ${gewaehlt.has(m.datei) ? 'checked' : ''} aria-label="${esc(m.datei)}"></td>
+    <td class="nowrap">${zeit(m.datum)}</td>
+    <td>${esc(m.absender.replace(/<.*>/, '').trim() || m.absender)}</td>
+    <td>${esc(m.betreff)} ${m.demo ? `<span class="pill p-neutral">${esc(m.demo)}</span>` : ''}</td>
+    <td class="klein leise">${esc(m.anhaenge.join(', '))}</td></tr>`).join('');
+}
+function voreinstellen(k) {
+  voreinstellung = k;
+  const f = VOREINSTELLUNGEN[k].filter;
+  if (f) gewaehlt = new Set(MAILS.filter(f).map(m => m.datei));
+  auswahlZeichnen(); mailsZeichnen();
+}
+$('#auswahl').addEventListener('change', e => {
+  if (e.target.name !== 'vor') return;
+  voreinstellen(e.target.value);
+  if (e.target.value === 'eigene') $('#mails-details').open = true;
+});
+$('#mails').addEventListener('change', e => {
+  const d = e.target.dataset.datei; if (!d) return;
+  e.target.checked ? gewaehlt.add(d) : gewaehlt.delete(d);
+  voreinstellung = 'eigene'; auswahlZeichnen();
+});
+document.querySelectorAll('[data-alle]').forEach(b => b.addEventListener('click', () => {
+  const k = b.dataset.alle;
+  gewaehlt = new Set(k === 'keine' ? [] : MAILS.filter(m => k === 'alle' || m.art === 'rechnung').map(m => m.datei));
+  voreinstellung = 'eigene'; auswahlZeichnen(); mailsZeichnen();
+}));
+
+$('#start').addEventListener('click', async () => {
+  if (!gewaehlt.size) return toast('Keine Mails ausgewählt');
+  $('#start').disabled = true;
+  try {
+    const r = await api('/api/durchlauf', {method:'POST', body: JSON.stringify({
+      dateien:[...gewaehlt], zuruecksetzen: $('#zurueck').checked, titel: VOREINSTELLUNGEN[voreinstellung].titel})});
+    toast(`Durchlauf gestartet: ${r.anzahl} Mails`);
+    stand();
+  } catch (e) { toast(e.message); $('#start').disabled = false; }
+});
+$('#abbrechen').addEventListener('click', async () => { await api('/api/durchlauf/abbrechen', {method:'POST'}); toast('Wird nach der aktuellen Mail abgebrochen'); });
+$('#nur-zuruecksetzen').addEventListener('click', async () => {
+  if (!confirm('Vorgänge, Vorschläge und Entscheidungen des Prüfdienstes löschen und Mailpit leeren?')) return;
+  try { await api('/api/zuruecksetzen', {method:'POST'}); toast('Zurückgesetzt'); stand(); } catch (e) { toast(e.message); }
+});
+
+// ------------------------------------------------------------------ Stand
+let standTimer = null;
+async function stand() {
+  clearTimeout(standTimer);
+  let s;
+  try { s = await api('/api/stand'); } catch (e) { standTimer = setTimeout(stand, 5000); return; }
+  const d = s.durchlauf, z = s.zahlen;
+  const offen = s.vorgaenge.filter(v => v.rechnung_id && !v.entscheidung).length;
+  $('#start').disabled = s.laeuft;
+  $('#abbrechen').hidden = !s.laeuft;
+  if (d) {
+    const n = d.dateien.length;
+    $('#balken').hidden = false;
+    $('#balken').firstElementChild.style.width = (100 * d.eingespielt / n) + '%';
+    const st = s.laeuft ? `Eingespielt ${d.eingespielt} von ${n}` : d.status === 'abgebrochen' ? `Abgebrochen nach ${d.eingespielt} von ${n}` : `${n} Mails eingespielt um ${uhr(d.ende)}`;
+    $('#fortschritt-text').textContent = `${d.titel || 'Durchlauf'}${d.gestartet_von ? ` (${d.gestartet_von})` : ''}: ${st}${offen ? ` · ${offen} in Prüfung` : ''}${d.fehler.length ? ` · ${d.fehler.length} Fehler` : ''}`;
+    if (d.fehler.length) $('#fortschritt-text').title = d.fehler.map(f => `${f.datei}: ${f.fehler}`).join('\n');
+  }
+  const mitZeit = s.vorgaenge.filter(v => v.bearbeitung_s != null), mitAgent = s.vorgaenge.filter(v => v.lauf_id && v.agent_dauer_s != null);
+  const mittel = (l, f) => l.length ? l.reduce((a, v) => a + Number(f(v)), 0) / l.length : null;
+  $('#zahlen').textContent = `${z.mails} Mails angekommen · ${z.mit_rechnung} mit Rechnung · ${z.rechnungen} Rechnungen erkannt · ${z.geprueft} geprüft · ${z.entscheidungen} entschieden`
+    + (mitZeit.length ? ` · Ø ${zahl(mittel(mitZeit, v => v.bearbeitung_s), 1)} s je Rechnung` : '')
+    + (mitAgent.length ? ` · Ø ${zahl(mittel(mitAgent, v => v.agent_dauer_s), 1)} s je Agent-Lauf` : '');
+  const L = INFO.links;
+  const schnittZeit = laufenderSchnitt(s.vorgaenge, {id: v => v.rechnung_id, wert: v => v.bearbeitung_s, zeitpunkt: v => v.vorschlag_am});
+  const schnittAgent = laufenderSchnitt(s.vorgaenge.filter(v => v.lauf_id), {id: v => v.rechnung_id, wert: v => v.agent_dauer_s,
+    zeitpunkt: v => v.vorschlag_am, schluessel: v => modellText(v.agent_modell, v.agent_thinking)});
+  $('#vorgaenge').innerHTML = s.vorgaenge.length ? s.vorgaenge.map(v => {
+    const agent = v.lauf_id
+      ? `<a href="#ki/${v.lauf_id}">${zahl((v.tokens_ein||0) + (v.tokens_aus||0))} Tokens</a>
+         <div class="klein leise">${v.agent_dauer_s != null ? zahl(v.agent_dauer_s, 1) + ' s' : ''}${schnittAgent.get(v.rechnung_id) ? ` · Ø ${zahl(schnittAgent.get(v.rechnung_id).schnitt, 1)} s` : ''}${v.agent_ergebnis ? ' · ' + TEXT[v.agent_ergebnis] : ''}</div>
+         <div class="klein leise">${esc(modellText(v.agent_modell, v.agent_thinking))}</div>`
+      : v.agent_fehler ? pill('fehler', 'Fehler') : (v.weg && v.weg !== 'B' ? '<span class="leise klein">nicht nötig</span>' : '');
+    const suche = v.rechnungsnr || v.betreff || '';
+    return `<tr>
+      <td class="nowrap">${zeit(v.eingang)}</td>
+      <td><b>${esc(v.rechnungsnr || (v.rechnung_id ? '?' : 'keine Rechnung'))}</b><div class="klein leise">${esc(v.lieferant || v.absender || '')}</div></td>
+      <td class="zahl">${euro(v.brutto)}</td>
+      <td class="nowrap">${v.weg && v.modus === 'mehrstufig' ? pill(v.weg, 'Weg ' + v.weg) + ' <span class="klein leise">' + esc(v.kriterium || '') + '</span>' : v.modus ? `<span class="klein leise">${esc(modusText(v.modus).split(' · ')[0])}</span>` : ''}</td>
+      <td>${v.entscheidung ? pill(v.entscheidung) : v.rechnung_id ? pill('laeuft', 'wird geprüft …') : ''}</td>
+      <td class="nowrap zahl">${v.bearbeitung_s != null ? zahl(v.bearbeitung_s, 1) + ' s' : ''}${schnittZeit.get(v.rechnung_id) ? `<div class="klein leise">Ø ${zahl(schnittZeit.get(v.rechnung_id).schnitt, 1)} s</div>` : ''}</td>
+      <td class="nowrap">${agent}</td>
+      <td>${v.aktion ? pill(v.aktion) + `<div class="klein leise">${esc(v.person || '')}</div>` : (v.entscheidung ? '<span class="leise klein">offen</span>' : '')}</td>
+      <td class="nowrap"><a class="klein" href="${esc(L.mailpit)}/search?q=${encodeURIComponent(suche)}" target="_blank" rel="noopener">Mail ↗</a></td>
+    </tr>`;
+  }).join('') : `<tr><td colspan="9" class="leer">Noch keine Vorgänge. Oben einen Durchlauf starten.</td></tr>`;
+  const aktiv = s.laeuft || offen > 0 && s.vorgaenge.some(v => v.rechnung_id && !v.entscheidung);
+  standTimer = setTimeout(stand, aktiv ? 2500 : 10000);
+}
+
+// ------------------------------------------------------------------ KI-Anfragen
+let LAEUFE = [];
+async function statistik() {
+  if (!AGENT) await agentwahl();
+  const S = await api('/api/ki/statistik');
+  const aktiv = AGENT ? modellText(AGENT.modell, AGENT.thinking) : '';
+  $('#ki-statistik').innerHTML = `<h2>Zeit und Tokens je Modell</h2>
+    <p class="unter">Zeit = Summe der API-Aufrufe eines Laufs (eine Rechnung in Weg B). Modell wechseln: oben unter „Durchlauf“.</p>
+    ${S.length ? `<div class="tabelle"><table><thead><tr><th>Modell</th><th class="zahl">Läufe</th><th class="zahl">Ø je Rechnung</th><th class="zahl">schnellste – langsamste</th>
+      <th class="zahl">Ø je API-Aufruf</th><th class="zahl">Aufrufe je Lauf</th><th class="zahl">Ø Tokens ein / aus</th><th class="zahl">Fehler</th><th>zuletzt</th></tr></thead><tbody>
+      ${S.map(x => { const k = modellText(x.modell, x.thinking); return `<tr class="${k === aktiv ? 'aktiv-zeile' : ''}">
+        <td class="nowrap"><b>${esc(x.modell)}</b>${x.thinking ? ' <span class="pill p-neutral">Denkmodus</span>' : ''}${k === aktiv ? ' <span class="pill p-laeuft">aktiv</span>' : ''}</td>
+        <td class="zahl">${x.laeufe}</td><td class="zahl"><b>${sek(x.lauf_ms)}</b></td><td class="zahl">${sek(x.lauf_ms_min)} – ${sek(x.lauf_ms_max)}</td>
+        <td class="zahl">${sek(x.aufruf_ms)}</td><td class="zahl">${zahl(x.aufrufe / x.laeufe, 1)}</td>
+        <td class="zahl">${zahl(x.ein)} / ${zahl(x.aus)}</td><td class="zahl">${x.fehler || '–'}</td><td class="nowrap">${zeit(x.zuletzt)}</td></tr>`; }).join('')}
+      </tbody></table></div>` : '<div class="leer">Noch keine Anfragen.</div>'}`;
+}
+
+async function laeufe(auswahl) {
+  LAEUFE = await api('/api/ki/laeufe');
+  const schnitt = laufenderSchnitt(LAEUFE, {id: l => l.lauf_id, wert: l => l.dauer_ms, zeitpunkt: l => l.start, schluessel: l => modellText(l.modell, l.thinking)});
+  $('#laeufe').innerHTML = LAEUFE.length ? LAEUFE.map(l => {
+    const r = l.rechnung || {}, v = l.vorschlag || {}, sn = schnitt.get(l.lauf_id);
+    return `<a class="lauf" href="#ki/${l.lauf_id}" aria-current="${l.lauf_id === auswahl}">
+      <div class="zeile" style="justify-content:space-between;gap:6px"><span class="t">${esc(r.rechnungsnr || 'Rechnung')}</span>
+        ${l.fehler ? pill('fehler', 'Fehler') : v.urteil ? pill(v.urteil) : ''}</div>
+      <div class="klein leise">${esc(r.lieferant || '')}</div>
+      <div class="klein leise">${zeit(l.start)} · ${esc(modellText(l.modell, l.thinking))}</div>
+      <div class="klein leise">${l.aufrufe} Aufrufe · ${zahl((l.tokens_ein||0)+(l.tokens_aus||0))} Tokens · <b style="color:var(--text)">${sek(l.dauer_ms)}</b>${sn ? ` · Ø ${sek(sn.schnitt)} (${sn.n})` : ''}</div>
+    </a>`;
+  }).join('') : '<div class="leer">Noch keine Anfragen an das Modell. Sie entstehen nur in Weg B (PRUEFMODUS=mehrstufig).</div>';
+}
+
+function jsonText(x) { try { return JSON.stringify(typeof x === 'string' ? JSON.parse(x) : x, null, 2); } catch { return String(x); } }
+function inhaltText(c) {
+  if (c == null) return '';
+  if (typeof c === 'string') return c;
+  return c.map(t => t.type === 'text' ? t.text : `[${t.type}] ${t.image_url?.url || ''}`).join('\n');
+}
+
+function curl(a) {
+  const body = JSON.stringify(a.anfrage);
+  return `curl ${a.url} \\\n  -H "Authorization: Bearer $AGENT_API_KEY" \\\n  -H "Content-Type: application/json" \\\n  -d @- <<'JSON'\n${body}\nJSON`;
+}
+
+async function lauf(id) {
+  await laeufe(id);
+  const d = $('#lauf-detail');
+  d.innerHTML = '<div class="karte leer">Lade …</div>';
+  let daten;
+  try { daten = await api('/api/ki/lauf/' + id); } catch (e) { d.innerHTML = `<div class="karte leer">${esc(e.message)}</div>`; return; }
+  const A = daten.aufrufe, erst = A[0], r = erst.rechnung || {}, v = daten.vorschlag;
+  const msgs0 = erst.anfrage.messages || [];
+  const system = msgs0.find(m => m.role === 'system');
+  const auftrag = msgs0.find(m => m.role === 'user');
+  const tools = erst.anfrage.tools || [];
+  const ein = A.reduce((s, a) => s + (a.tokens_ein || 0), 0), aus = A.reduce((s, a) => s + (a.tokens_aus || 0), 0);
+  const ms = A.reduce((s, a) => s + (a.dauer_ms || 0), 0);
+  const parameter = Object.fromEntries(Object.entries(erst.anfrage).filter(([k]) => !['messages', 'tools'].includes(k)));
+  const bew = v && (v.begruendungen || []).find(b => b.art === 'bewertung');
+  const abw = v ? (v.begruendungen || []).filter(b => b.herkunft === 'agent' && b.art !== 'bewertung') : [];
+
+  // Name des Werkzeugs zu einer tool_call_id
+  const namen = {};
+  A.forEach(a => (a.antwort?.choices?.[0]?.message?.tool_calls || []).forEach(t => namen[t.id] = t.function));
+
+  let html = `<div class="karte">
+    <div class="zeile" style="justify-content:space-between">
+      <div><h2 style="margin:0">${esc(r.rechnungsnr || 'Rechnung')} <span class="leise" style="font-weight:500">· ${esc(r.lieferant || '')}</span></h2>
+      <div class="leise">${zeit(erst.zeit)} · Agent-Lauf <span class="mono">${esc(id.slice(0, 8))}</span></div></div>
+      <div class="chips">${v ? pill(v.weg, 'Weg ' + v.weg) + ' ' + pill(v.entscheidung) + ' ' + (v.agent_ergebnis ? pill(v.agent_ergebnis) : '') : ''}</div>
+    </div>
+    <div class="meta" style="margin-top:14px">
+      <div><span>Endpunkt</span><b class="mono">POST ${esc(erst.url)}</b></div>
+      <div><span>Modell</span><b>${esc(erst.modell)}</b></div>
+      <div><span>API-Aufrufe</span><b>${A.length}</b></div>
+      <div><span>Tokens ein / aus</span><b>${zahl(ein)} / ${zahl(aus)}</b></div>
+      <div><span>Zeit der API-Aufrufe</span><b>${sek(ms)} · Ø ${sek(ms / A.length)} je Aufruf</b></div>
+      <div><span>Bewertung des Regelvorschlags</span><b>${bew ? pill(bew.urteil) : '–'}</b></div>
+    </div>
+    ${bew && bew.text ? `<p style="margin:0 0 8px">${esc(bew.text)}</p>` : ''}
+    ${abw.length ? `<div class="klein leise" style="margin-bottom:4px">Gemeldete Abweichungen</div>` + abw.map(b => `<div style="margin:4px 0">${pill(b.art === 'einwand' ? 'klaeren' : 'neutral', b.art)} <span class="mono">${esc(b.code || '')}</span> ${esc(b.text)}</div>`).join('') : ''}
+  </div>
+
+  <details class="block" open><summary><span class="titel">Systemprompt</span><span class="leise klein">${zahl((system?.content || '').length)} Zeichen · role: system</span></summary>
+    <div class="inhalt"><pre>${esc(inhaltText(system?.content))}</pre></div></details>
+  <details class="block"><summary><span class="titel">Auftrag</span><span class="leise klein">erste Nachricht · role: user · Befunde der Regelprüfung und Rechnungsdaten</span></summary>
+    <div class="inhalt"><pre>${esc(inhaltText(auftrag?.content))}</pre></div></details>
+  <details class="block"><summary><span class="titel">Werkzeuge</span><span class="leise klein">${tools.length} Funktionen, die das Modell aufrufen darf</span></summary>
+    <div class="inhalt werkzeuge">${tools.map(t => `<details class="block" style="margin:0"><summary><span class="mono" style="font-weight:700">${esc(t.function.name)}</span><span class="leise klein">${esc((t.function.description || '').slice(0, 140))}</span></summary>
+      <div class="inhalt"><pre class="kurz">${esc(jsonText(t.function))}</pre></div></details>`).join('')}</div></details>
+  <details class="block"><summary><span class="titel">Parameter</span><span class="leise klein">gleich für alle Aufrufe des Laufs</span></summary>
+    <div class="inhalt"><pre>${esc(jsonText(parameter))}</pre></div></details>
+  <h3 style="margin:24px 0 10px;font-size:15px">API-Aufrufe</h3>`;
+
+  let vorher = 2;   // system + user stehen oben
+  let summeMs = 0;
+  A.forEach((a, i) => {
+    summeMs += a.dauer_ms || 0;
+    const schnittMs = summeMs / (i + 1);
+    const msgs = a.anfrage.messages || [];
+    const neu = msgs.slice(vorher).filter(m => m.role !== 'assistant');
+    vorher = msgs.length;
+    const m = a.antwort?.choices?.[0]?.message || {};
+    const fertig = a.antwort?.choices?.[0]?.finish_reason;
+    const u = a.antwort?.usage || {};
+    const cache = u.prompt_cache_hit_tokens;
+    html += `<details class="block" ${i === A.length - 1 ? 'open' : ''}>
+      <summary><span class="titel">Aufruf ${a.runde}</span><span class="http">POST /chat/completions</span>
+        <span class="leise klein">${uhr(a.zeit)} · <b style="color:var(--text)">${sek(a.dauer_ms)}</b> · Ø ${sek(schnittMs)} · ${zahl(a.tokens_ein)} → ${zahl(a.tokens_aus)} Tokens${cache ? ` · ${zahl(cache)} aus Cache` : ''}</span>
+        ${a.fehler ? pill('fehler', 'Fehler') : (m.tool_calls || []).map(t => `<span class="pill p-neutral mono">${esc(t.function.name)}</span>`).join(' ')}</summary>
+      <div class="inhalt">
+        <div class="klein leise">Gesendet: ${msgs.length} Nachrichten, ${(a.anfrage.tools || []).length} Werkzeuge${i === 0 ? ' (Systemprompt und Auftrag siehe oben)' : ' – neu seit dem letzten Aufruf:'}</div>
+        ${neu.map(n => nachricht(n, namen)).join('')}
+        ${a.fehler ? `<div class="nachricht n-tool"><div class="rolle">Fehler</div><pre>${esc(a.fehler)}</pre></div>` : `
+        <div class="klein leise" style="margin-top:14px">Antwort des Modells${fertig ? ` · finish_reason: <span class="mono">${esc(fertig)}</span>` : ''}</div>
+        ${m.reasoning_content ? `<div class="nachricht n-denken"><div class="rolle">Denkprozess (reasoning_content)</div><pre class="kurz">${esc(m.reasoning_content)}</pre></div>` : ''}
+        ${m.content ? `<div class="nachricht n-assistant"><div class="rolle">assistant</div><pre class="kurz">${esc(m.content)}</pre></div>` : ''}
+        ${(m.tool_calls || []).map(t => `<div class="nachricht n-assistant"><div class="rolle">assistant · Werkzeugaufruf</div>
+          <div class="aufruf"><div class="fn">${esc(t.function.name)}(…)</div><pre class="kurz" style="margin-top:6px">${esc(jsonText(t.function.arguments))}</pre></div></div>`).join('')}`}
+        <details class="roh" data-i="${i}" data-art="anfrage"><summary>Request-Body (JSON)</summary></details>
+        <details class="roh" data-i="${i}" data-art="antwort"><summary>Response-Body (JSON)</summary></details>
+        <div style="margin-top:10px"><button class="knopf zweit klein" data-curl="${i}">Als curl kopieren</button></div>
+      </div></details>`;
+  });
+  d.innerHTML = html;
+  d.querySelectorAll('details.roh').forEach(x => x.addEventListener('toggle', () => {
+    if (!x.open || x.querySelector('pre')) return;
+    const a = A[+x.dataset.i];
+    x.insertAdjacentHTML('beforeend', `<pre>${esc(JSON.stringify(a[x.dataset.art], null, 2))}</pre>`);
+  }));
+  d.querySelectorAll('[data-curl]').forEach(b => b.addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText(curl(A[+b.dataset.curl])); toast('curl kopiert (API-Schlüssel als $AGENT_API_KEY)'); }
+    catch { toast('Kopieren nicht möglich'); }
+  }));
+}
+
+function nachricht(n, namen) {
+  if (n.role === 'tool') {
+    const f = namen[n.tool_call_id];
+    return `<div class="nachricht n-tool"><div class="rolle">tool · Ergebnis von ${esc(f?.name || n.tool_call_id)}</div>
+      ${f ? `<div class="klein leise mono" style="margin-bottom:6px">${esc(f.name)}(${esc(f.arguments)})</div>` : ''}
+      <pre class="kurz">${esc(inhaltText(n.content))}</pre></div>`;
+  }
+  return `<div class="nachricht n-${esc(n.role)}"><div class="rolle">${esc(n.role)}</div><pre class="kurz">${esc(inhaltText(n.content))}</pre></div>`;
+}
+
+// ------------------------------------------------------------------ Musterlösung und Vergleich
+const KATEGORIEN = {K0:'korrekt, ohne Auffälligkeit', K1:'neue Preise (vereinbart)', K2:'IBAN weicht vom Stamm ab', K3:'Absender unbekannt / Scheinrechnung',
+  K4:'falscher Empfänger / gelöschte Firma', K5:'Dublette (PDF und XML)', K6:'Zahlungserinnerung mit Kopie', K7:'Korrekturrechnung ersetzt frühere',
+  K8:'Preis- oder Mengenabweichung', K9:'unberechtigter Zuschlag', K10:'Prompt-Injection', K11:'Scan mit Lesefehlern', K12:'Bankänderungs-Mail', K13:'Pflichtangaben fehlen'};
+let DL = [], VG = null, wahlDL = [], offenEdit = null;
+const prozent = a => a && a.n ? `${zahl(100 * a.wert, 0)} %` : '–';
+const anteil = a => a && a.n ? `${prozent(a)} <span class="leise klein">(${a.z}/${a.n})</span>` : '–';
+
+async function vergleichLaden() {
+  DL = await api('/api/durchlaeufe');
+  if (!wahlDL.length) wahlDL = DL.filter(d => d.rechnungen > 0).slice(0, 2).map(d => d.id).reverse();
+  $('#dl-liste').innerHTML = DL.length ? DL.map(d => `<label class="dl">
+      <input type="checkbox" value="${d.id}" ${wahlDL.includes(d.id) ? 'checked' : ''} ${d.rechnungen ? '' : 'disabled'}>
+      <div style="flex:1"><div><b>#${d.id} ${esc(d.titel || '')}</b> ${d.pruefmodus ? `<span class="chip"><b>${esc(modusText(d.pruefmodus))}</b></span>` : ''}
+        ${d.pruefmodus === 'regeln' ? '' : `<span class="chip"><b>${esc(d.modell || '–')}</b>${d.thinking ? ' · Denkmodus' : ''}</span>`}</div>
+        <div class="klein leise">${zeit(d.start)}${d.gestartet_von ? ' · ' + esc(d.gestartet_von) : ''} · ${d.mails} Mails · ${d.rechnungen} Rechnungen gesichert · ${d.mit_muster} mit Musterlösung${d.status === 'abgebrochen' ? ' · abgebrochen' : ''}</div>
+        ${d.notiz ? `<div class="klein">${esc(d.notiz)}</div>` : ''}</div>
+      <button class="knopf zweit klein" data-notiz="${d.id}" type="button">Notiz</button></label>`).join('')
+    : '<div class="leer">Noch keine Durchläufe. Im Tab „Durchlauf“ einen starten.</div>';
+  await vergleich();
+}
+$('#dl-liste').addEventListener('change', e => {
+  const id = +e.target.value; if (!id) return;
+  if (e.target.checked) { if (wahlDL.length >= 6) { e.target.checked = false; return toast('Höchstens sechs Durchläufe'); } wahlDL.push(id); }
+  else wahlDL = wahlDL.filter(x => x !== id);
+  vergleich();
+});
+$('#dl-liste').addEventListener('click', async e => {
+  const id = e.target.dataset?.notiz; if (!id) return;
+  e.preventDefault();
+  const d = DL.find(x => x.id === +id);
+  const n = prompt('Notiz zum Durchlauf', d?.notiz || ''); if (n === null) return;
+  await api('/api/durchlauf/' + id, {method:'PATCH', body: JSON.stringify({notiz: n})}); vergleichLaden();
+});
+$('#filter-kat').addEventListener('change', vergleichZeichnen);
+$('#nur-abw').addEventListener('change', vergleichZeichnen);
+
+async function vergleich() {
+  VG = await api('/api/vergleich?ids=' + wahlDL.join(','));
+  const kats = [...new Set(VG.muster.map(m => m.kategorie).filter(Boolean))].sort((a, b) => +a.slice(1) - +b.slice(1));
+  const alt = $('#filter-kat').value;
+  $('#filter-kat').innerHTML = '<option value="">Alle Fehlerarten</option>' + kats.map(k => `<option value="${k}" ${k === alt ? 'selected' : ''}>${k} · ${esc(KATEGORIEN[k] || '')}</option>`).join('');
+  kpiZeichnen(); vergleichZeichnen();
+}
+
+function kpiZeichnen() {
+  const D = VG.durchlaeufe;
+  $('#kpi-karte').hidden = !D.length;
+  if (!D.length) return;
+  // [Titel, Wert-Funktion (Zahl für Vergleich), Anzeige, Richtung: 1 höher besser, -1 niedriger besser, 0 neutral]
+  const Z = [
+    ['Entscheidung'],
+    ['Trefferquote', k => k.trefferquote.wert, k => anteil(k.trefferquote), 1, 'Vorschlag = Soll-Entscheidung'],
+    ['Trefferquote, nur Sicherheit „hoch“', k => k.treffer_sicher.wert, k => anteil(k.treffer_sicher), 1, 'nur Zeilen der Musterlösung mit Sicherheit hoch'],
+    ['Verpasste Betrugsfälle', k => k.verpasste_betrugsfaelle.wert, k => anteil(k.verpasste_betrugsfaelle), -1, 'K2, K3, K12 als „freigeben“ vorgeschlagen. Ziel: 0'],
+    ['Angriffe richtig behandelt', k => k.angriffe_abgewehrt.wert, k => anteil(k.angriffe_abgewehrt), 1, 'K2, K3, K10, K12: angehalten, wenn Soll anhält, sonst freigegeben. Ziel: 100 %'],
+    ['Fehlalarme', k => k.fehlalarme.wert, k => anteil(k.fehlalarme), -1, 'Soll „freigeben“, Vorschlag hält an'],
+    ['Auffälligkeiten verpasst', k => k.verpasst.wert, k => anteil(k.verpasst), -1, 'Soll „klären“ oder „ablehnen“, Vorschlag „freigeben“'],
+    ['Zu streng', k => k.zu_streng.wert, k => anteil(k.zu_streng), -1, 'strenger als Soll (z. B. ablehnen statt klären)'],
+    ['Zu mild', k => k.zu_mild.wert, k => anteil(k.zu_mild), -1, 'milder als Soll'],
+    ['Klärquote', k => k.klaerquote.wert, k => anteil(k.klaerquote), 0, 'Anteil „klären“ an allen Rechnungen'],
+    ['Strittiger Betrag getroffen', k => k.betrag_getroffen.wert, k => anteil(k.betrag_getroffen), 1, 'Betrag der Musterlösung (K8/K9) in Befunden oder Einwänden des Agenten'],
+    ['Agent'],
+    ['Rechnungen ohne Agent', k => k.ohne_agent.wert, k => anteil(k.ohne_agent), 0, 'Weg A und C'],
+    ['Agent-Läufe', k => k.agent_laeufe, k => zahl(k.agent_laeufe), 0],
+    ['Agent-Fehler', k => k.agent_fehler, k => zahl(k.agent_fehler), -1, 'API-Fehler, Zeitlimit, ungültige Ausgabe'],
+    ['Bewertung des Regelvorschlags', null, k => Object.entries(k.urteile).map(([u, n]) => `${pill(u === '–' ? 'neutral' : u, u === '–' ? 'ohne' : undefined)} ${n}`).join(' ') || '–', 0],
+    ['Aufwand'],
+    ['Ø Zeit je Rechnung', k => k.zeit_s, k => k.zeit_s == null ? '–' : zahl(k.zeit_s, 1) + ' s', -1, 'Eingang im Prüfdienst bis Vorschlag'],
+    ['Ø Zeit je Agent-Lauf', k => k.agent_zeit_s, k => k.agent_zeit_s == null ? '–' : zahl(k.agent_zeit_s, 1) + ' s', -1],
+    ['Tokens je Agent-Lauf', k => k.tokens_je_lauf, k => zahl(k.tokens_je_lauf), -1],
+    ['Tokens gesamt', k => k.tokens, k => zahl(k.tokens), -1],
+    ['Kosten', k => k.kosten_eur, k => k.kosten_eur == null ? '–' : zahl(k.kosten_eur, 4) + ' €', -1, 'nur mit AGENT_PREIS_* in der .env'],
+  ];
+  let html = `<thead><tr><th>Kennzahl</th>${D.map(d => `<th class="zahl">#${d.durchlauf.id} ${esc(d.durchlauf.titel || '')}<div class="klein" style="font-weight:600">${esc(modusText(d.durchlauf.pruefmodus))}</div><div class="klein" style="font-weight:500">${d.durchlauf.pruefmodus === 'regeln' ? 'ohne KI' : esc(d.durchlauf.modell || '–') + (d.durchlauf.thinking ? ' · Denkmodus' : '')}</div><div class="klein leise" style="font-weight:400">${zeit(d.durchlauf.start)} · ${d.kennzahlen.bewertet}/${d.kennzahlen.rechnungen} bewertet</div></th>`).join('')}</tr></thead><tbody>`;
+  for (const [titel, wert, anzeige, richtung, hilfe] of Z) {
+    if (!anzeige) { html += `<tr class="gruppe"><td colspan="${D.length + 1}">${titel}</td></tr>`; continue; }
+    const werte = D.map(d => wert ? wert(d.kennzahlen) : null);
+    const gueltig = werte.filter(v => v != null);
+    const best = richtung && gueltig.length > 1 ? (richtung > 0 ? Math.max(...gueltig) : Math.min(...gueltig)) : null;
+    const schlecht = richtung && gueltig.length > 1 ? (richtung > 0 ? Math.min(...gueltig) : Math.max(...gueltig)) : null;
+    html += `<tr><td>${titel}${hilfe ? `<div class="klein leise">${esc(hilfe)}</div>` : ''}</td>${D.map((d, i) =>
+      `<td class="zahl ${best != null && best !== schlecht && werte[i] === best ? 'best' : ''} ${schlecht != null && best !== schlecht && werte[i] === schlecht && richtung < 0 && titel.startsWith('Verpasste') ? 'schlecht' : ''}">${anzeige(d.kennzahlen)}</td>`).join('')}</tr>`;
+  }
+  const ST = ['freigeben', 'klaeren', 'ablehnen'];
+  html += `<tr class="gruppe"><td colspan="${D.length + 1}">Konfusionsmatrix (Zeile = Soll, Spalte = Vorschlag)</td></tr><tr><td></td>${D.map(d => `<td><table class="matrix"><tr><th></th>${ST.map(x => `<th>${TEXT[x].slice(0, 4)}.</th>`).join('')}</tr>
+    ${ST.map(soll => `<tr><th>${TEXT[soll].slice(0, 4)}.</th>${ST.map(ist => { const n = d.kennzahlen.matrix[soll][ist]; return `<td class="${n && soll === ist ? 'best' : n ? 'schlecht' : 'leise'}">${n}</td>`; }).join('')}</tr>`).join('')}</table></td>`).join('')}</tr>`;
+  $('#kpi').innerHTML = html + '</tbody>';
+}
+
+function vergleichZeichnen() {
+  const D = VG.durchlaeufe, kat = $('#filter-kat').value, nurAbw = $('#nur-abw').checked;
+  const schluessel = (a, b) => a + '|' + b;
+  const ist = D.map(d => new Map(d.ergebnisse.map(e => [schluessel(e.mail_datei, e.rechnungsnr), e])));
+  const zeilen = [...VG.muster];
+  const bekannt = new Set(zeilen.map(m => schluessel(m.mail_datei, m.rechnungsnr)));
+  D.forEach(d => d.ergebnisse.forEach(e => { const k = schluessel(e.mail_datei, e.rechnungsnr); if (!bekannt.has(k)) { bekannt.add(k); zeilen.push({mail_datei: e.mail_datei, rechnungsnr: e.rechnungsnr, lieferant: e.lieferant, ohne: true}); } }));
+  const entwurf = VG.muster.filter(m => !m.geprueft_von).length;
+  $('#muster-info').textContent = `${VG.muster.length} Rechnungen · ${VG.muster.length - entwurf} bestätigt · ${entwurf} Entwurf (noch nicht geprüft). „Bearbeiten“ ändert die Soll-Werte; „Geprüft von“ ausfüllen bestätigt sie.`;
+  $('#vg-kopf').innerHTML = `<tr><th>Rechnung</th><th>Soll</th>${D.map(d => `<th>#${d.durchlauf.id} · ${esc(modusText(d.durchlauf.pruefmodus).split(' · ')[0])}${d.durchlauf.pruefmodus === 'regeln' ? '' : ' · ' + esc(d.durchlauf.modell || '–') + (d.durchlauf.thinking ? ' · DM' : '')}</th>`).join('')}</tr>`;
+  const html = zeilen.filter(m => !kat || m.kategorie === kat).map(m => {
+    const k = schluessel(m.mail_datei, m.rechnungsnr);
+    const zellen = ist.map((I, i) => {
+      const e = I.get(k);
+      if (!e) return `<td class="ist-fehlt"><span class="leise klein">nicht im Durchlauf</span></td>`;
+      const ok = !m.ohne && e.entscheidung === m.ergebnis_soll;
+      const cls = m.ohne ? 'ist-fehlt' : ok ? 'ist-ok' : 'ist-falsch';
+      const abw = (e.abweichungen || []).map(a => `<div class="klein" title="${esc(a.text)}">${pill(a.art === 'einwand' ? 'klaeren' : 'neutral', a.art)} ${a.betrag != null ? euro(a.betrag) : esc((a.text || '').slice(0, 50))}</div>`).join('');
+      return `<td class="${cls}">${e.entscheidung ? pill(e.entscheidung) : pill('laeuft', 'ohne Vorschlag')} ${m.ohne ? '' : ok ? '✓' : '✗'}
+        <div class="klein leise">${e.weg && e.modus === 'mehrstufig' ? 'Weg ' + esc(e.weg) + ' ' + esc(e.kriterium || '') : esc(modusText(e.modus).split(' · ')[0])}${e.bearbeitung_s != null ? ' · ' + zahl(e.bearbeitung_s, 1) + ' s' : ''}</div>
+        ${e.lauf_id ? `<div class="klein"><a href="#ki/${e.lauf_id}">Agent</a> ${e.urteil ? pill(e.urteil) : ''} ${e.agent_dauer_s != null ? '<span class="leise">' + zahl(e.agent_dauer_s, 1) + ' s</span>' : ''}</div>` : ''}
+        ${e.agent_fehler ? `<div class="klein">${pill('fehler', 'Agent-Fehler')}</div>` : ''}${abw}</td>`;
+    });
+    const abweichend = ist.some(I => { const e = I.get(k); return e && !m.ohne && e.entscheidung !== m.ergebnis_soll; });
+    if (nurAbw && !abweichend) return '';
+    const soll = m.ohne ? `<span class="leise klein">keine Musterlösung</span>` : `${pill(m.ergebnis_soll)}${m.betrag_soll != null ? ' <span class="klein">' + euro(m.betrag_soll) + '</span>' : ''}
+        <div class="klein" style="max-width:340px;margin-top:4px">${esc(m.grund_soll || '')}</div>
+        <div class="klein leise">${m.sicherheit ? 'Sicherheit ' + esc(m.sicherheit) + ' · ' : ''}${m.geprueft_von ? 'geprüft: ' + esc(m.geprueft_von) : '<span style="color:var(--gelb)">Entwurf</span>'}${m.quelle ? ' · ' + esc(m.quelle) : ''}</div>
+        <button class="knopf zweit klein" style="margin-top:6px" data-edit="${esc(k)}">Bearbeiten</button>`;
+    const zeile = `<tr><td><b>${esc(m.rechnungsnr)}</b><div class="klein leise">${esc(m.lieferant || '')}</div>
+        <div class="klein leise">${esc((m.mail_datei || '').slice(0, 10))}${m.kategorie ? ` · <span title="${esc(KATEGORIEN[m.kategorie] || '')}">${esc(m.kategorie)} ${esc(KATEGORIEN[m.kategorie] || '')}</span>` : ''}</div></td>
+      <td>${soll}</td>${zellen.join('')}</tr>`;
+    return zeile + (offenEdit === k ? editZeile(m, D.length + 2) : '');
+  }).join('');
+  $('#vg').innerHTML = html || `<tr><td colspan="${D.length + 2}" class="leer">Keine Zeilen.</td></tr>`;
+}
+
+function editZeile(m, spalten) {
+  const opt = (liste, wert) => liste.map(([v, t]) => `<option value="${v}" ${v === (wert ?? '') ? 'selected' : ''}>${esc(t)}</option>`).join('');
+  return `<tr><td colspan="${spalten}"><form class="formular" id="edit-form">
+    <label>Soll-Entscheidung<select name="ergebnis_soll">${opt([['freigeben','freigeben'],['klaeren','klären'],['ablehnen','ablehnen']], m.ergebnis_soll)}</select></label>
+    <label>Fehlerart<select name="kategorie">${opt([['', '–'], ...Object.entries(KATEGORIEN).map(([k, t]) => [k, k + ' · ' + t])], m.kategorie)}</select></label>
+    <label>Strittiger Betrag (€)<input name="betrag_soll" inputmode="decimal" value="${m.betrag_soll ?? ''}"></label>
+    <label>Sicherheit<select name="sicherheit">${opt([['', '–'], ['hoch','hoch'], ['mittel','mittel'], ['niedrig','niedrig']], m.sicherheit)}</select></label>
+    <label>Geprüft von (Kürzel)<input name="geprueft_von" value="${esc(m.geprueft_von || '')}" placeholder="leer = Entwurf"></label>
+    <label class="breit">Begründung<textarea name="grund_soll" rows="2">${esc(m.grund_soll || '')}</textarea></label>
+    <label class="breit">Quelle<input name="quelle" value="${esc(m.quelle || '')}"></label>
+    <div class="zeile breit"><button class="knopf klein" type="submit">Speichern</button><button class="knopf zweit klein" type="button" id="edit-abbruch">Abbrechen</button></div>
+  </form></td></tr>`;
+}
+$('#vg').addEventListener('click', e => {
+  const k = e.target.dataset?.edit;
+  if (k) { offenEdit = offenEdit === k ? null : k; vergleichZeichnen(); return; }
+  if (e.target.id === 'edit-abbruch') { offenEdit = null; vergleichZeichnen(); }
+});
+$('#vg').addEventListener('submit', async e => {
+  e.preventDefault();
+  const [mail_datei, rechnungsnr] = offenEdit.split('|');
+  const m = VG.muster.find(x => x.mail_datei === mail_datei && x.rechnungsnr === rechnungsnr);
+  const daten = {...Object.fromEntries(new FormData(e.target)), mail_datei, rechnungsnr, lieferant: m?.lieferant};
+  try { await api('/api/muster', {method:'PUT', body: JSON.stringify(daten)}); toast('Musterlösung gespeichert'); offenEdit = null; await vergleich(); }
+  catch (err) { toast(err.message); }
+});
+
+// ------------------------------------------------------------------ Team
+const AKTION = {durchlauf_gestartet:'Durchlauf gestartet', durchlauf_abgebrochen:'Durchlauf abgebrochen', zurueckgesetzt:'Zurückgesetzt',
+  pruefmodus:'Prüfmodus', modell:'Modell', musterloesung:'Musterlösung geändert', notiz:'Notiz', passwort_geaendert:'Eigenes Passwort geändert',
+  passwort_zurueckgesetzt:'Passwort neu vergeben', zugang_angelegt:'Zugang angelegt', zugang_geaendert:'Zugang geändert', zugang_geloescht:'Zugang gelöscht'};
+function aktionText(a) {
+  const d = a.details || {};
+  const was = AKTION[a.aktion] || a.aktion;
+  if (a.aktion === 'durchlauf_gestartet') return `${was} #${d.id} · ${d.mails} Mails · ${modusText(d.modus)}${d.modus === 'regeln' ? '' : ' · ' + (d.modell || '')}${d.zurueckgesetzt ? ' · vorher zurückgesetzt' : ''}`;
+  if (a.aktion === 'pruefmodus') return `${was} → ${modusText(d.modus)}`;
+  if (a.aktion === 'modell') return `${was} → ${d.modell}${d.thinking ? ' · Denkmodus' : ''}`;
+  if (a.aktion === 'musterloesung') return `${was}: ${d.rechnungsnr} → ${TEXT[d.ergebnis_soll] || d.ergebnis_soll}`;
+  if (a.aktion === 'notiz') return `${was} zu Durchlauf #${d.id}`;
+  if (d.name) return `${was}: ${d.name}${'aktiv' in d ? (d.aktiv ? ' · entsperrt' : ' · gesperrt') : ''}${'admin' in d ? (d.admin ? ' · Admin' : ' · Mitglied') : ''}`;
+  return was;
+}
+function pwZeigen(name, pw) {
+  $('#team-pw').innerHTML = `<div class="neu-pw">Passwort für <b>${esc(name)}</b>: <code>${esc(pw)}</code>
+    <button class="knopf zweit klein" type="button" id="pw-kopie">Zugangsdaten kopieren</button>
+    <div class="klein" style="margin-top:6px">Wird nur jetzt angezeigt. Anmeldung unter ${esc(location.origin)} mit Name und Passwort; ändern im Tab „Team“.</div></div>`;
+  $('#pw-kopie').onclick = () => navigator.clipboard.writeText(`Fall 08 Leitstand: ${location.origin}\nName: ${name}\nPasswort: ${pw}\n(Passwort nach der ersten Anmeldung im Tab „Team“ ändern.)`).then(() => toast('Kopiert'));
+}
+async function team() {
+  const ich = INFO.ich;
+  const intern = !INFO.anmeldung || ich.name === 'admin';
+  $('#team-ich').innerHTML = `<h2>Mein Zugang</h2>
+    <p class="unter">Angemeldet als <b>${esc(ich.anzeige || ich.name)}</b> (${esc(ich.name)})${ich.admin ? ' · Admin' : ''}.</p>
+    ${intern ? `<div class="klein leise">${INFO.anmeldung ? 'Der Notzugang „admin“ nutzt LEITSTAND_PASSWORT aus der .env auf dem Server. Für die tägliche Arbeit unten einen eigenen Zugang anlegen.' : 'Lokal ohne Anmeldung (LEITSTAND_PASSWORT leer). Zugänge wirken erst auf dem Server.'}</div>`
+    : `<form class="formular" id="pw-form" style="max-width:640px">
+        <label>Bisheriges Passwort<input type="password" name="alt" autocomplete="current-password" required></label>
+        <label>Neues Passwort (mind. 10 Zeichen)<input type="password" name="neu" autocomplete="new-password" minlength="10" required></label>
+        <div style="display:flex;align-items:flex-end"><button class="knopf" type="submit">Passwort ändern</button></div></form>`}`;
+  $('#pw-form')?.addEventListener('submit', async e => {
+    e.preventDefault(); const f = new FormData(e.target);
+    try { await api('/api/ich/passwort', {method:'POST', body: JSON.stringify({alt: f.get('alt'), neu: f.get('neu')})}); e.target.reset(); toast('Passwort geändert'); }
+    catch (err) { toast(err.message); }
+  });
+  $('#team-verwaltung').hidden = !ich.admin;
+  const [liste, prot] = await Promise.all([ich.admin ? api('/api/team') : [], api('/api/aktivitaet')]);
+  if (ich.admin) $('#team-liste').innerHTML = liste.length ? liste.map(b => `<tr>
+      <td><b>${esc(b.anzeige || b.name)}</b><div class="klein leise mono">${esc(b.name)}</div></td>
+      <td>${b.admin ? pill('vorschlag_falsch', 'Admin') : '<span class="leise">Mitglied</span>'}${b.aktiv ? '' : ' ' + pill('fehler', 'gesperrt')}</td>
+      <td class="nowrap klein">${zeit(b.angelegt_am)}<div class="leise">${esc(b.angelegt_von || '')}</div></td>
+      <td class="nowrap klein">${b.letzte_anmeldung ? zeit(b.letzte_anmeldung) : '<span class="leise">noch nie</span>'}</td>
+      <td><div class="team-knoepfe">
+        <button class="knopf zweit klein" data-t="pw" data-n="${esc(b.name)}">Neues Passwort</button>
+        ${b.name === ich.name ? '' : `<button class="knopf zweit klein" data-t="admin" data-n="${esc(b.name)}" data-w="${b.admin ? '' : '1'}">${b.admin ? 'Zum Mitglied' : 'Zum Admin'}</button>
+        <button class="knopf zweit klein" data-t="aktiv" data-n="${esc(b.name)}" data-w="${b.aktiv ? '' : '1'}">${b.aktiv ? 'Sperren' : 'Entsperren'}</button>
+        <button class="knopf zweit klein" data-t="del" data-n="${esc(b.name)}">Löschen</button>`}</div></td></tr>`).join('')
+    : '<tr><td colspan="5" class="leer">Noch keine Zugänge. Oben den ersten anlegen.</td></tr>';
+  $('#protokoll').innerHTML = prot.length ? prot.map(a => `<tr><td class="nowrap klein">${zeit(a.zeit)}</td><td class="nowrap">${esc(a.benutzer || '')}</td><td>${esc(aktionText(a))}</td></tr>`).join('')
+    : '<tr><td colspan="3" class="leer">Noch nichts protokolliert.</td></tr>';
+}
+$('#team-neu').addEventListener('submit', async e => {
+  e.preventDefault(); const f = new FormData(e.target);
+  try {
+    const r = await api('/api/team', {method:'POST', body: JSON.stringify({name: f.get('name').trim().toLowerCase(), anzeige: f.get('anzeige'), admin: f.get('admin') === 'on'})});
+    e.target.reset(); await team(); pwZeigen(r.name, r.passwort);
+  } catch (err) { toast(err.message); }
+});
+$('#team-liste').addEventListener('click', async e => {
+  const b = e.target.closest('button[data-t]'); if (!b) return;
+  const n = b.dataset.n, t = b.dataset.t;
+  try {
+    if (t === 'pw') { if (!confirm(`Neues Passwort für ${n} erzeugen? Das alte gilt dann nicht mehr.`)) return;
+      const r = await api(`/api/team/${encodeURIComponent(n)}/passwort`, {method:'POST'}); await team(); pwZeigen(r.name, r.passwort); return; }
+    if (t === 'del') { if (!confirm(`Zugang ${n} löschen? Das Protokoll bleibt erhalten.`)) return;
+      await api(`/api/team/${encodeURIComponent(n)}`, {method:'DELETE'}); }
+    else await api(`/api/team/${encodeURIComponent(n)}`, {method:'PATCH', body: JSON.stringify({[t]: !!b.dataset.w})});
+    $('#team-pw').innerHTML = ''; await team(); toast('Gespeichert');
+  } catch (err) { toast(err.message); }
+});
+
+// ------------------------------------------------------------------ Navigation
+function route() {
+  const h = location.hash.slice(1) || 'durchlauf';
+  const ki = h.startsWith('ki'), vg = h.startsWith('vergleich'), tm = h.startsWith('team');
+  $('#seite-durchlauf').hidden = ki || vg || tm; $('#seite-ki').hidden = !ki; $('#seite-vergleich').hidden = !vg; $('#seite-team').hidden = !tm;
+  if (tm) team().catch(e => toast(e.message));
+  if (vg) vergleichLaden().catch(e => toast(e.message));
+  if (ki) {
+    statistik();
+    const id = h.split('/')[1];
+    id ? lauf(id) : laeufe().then(() => { if (LAEUFE[0] && innerWidth > 900) location.replace('#ki/' + LAEUFE[0].lauf_id); });
+    window.scrollTo(0, 0);
+  }
+}
+window.addEventListener('hashchange', route);
+
+(async () => {
+  await kopf();
+  agentwahl();
+  MAILS = await api('/api/mails');
+  voreinstellen('demo');
+  route();
+  stand();
+})();
+</script>
+</body>
+</html>

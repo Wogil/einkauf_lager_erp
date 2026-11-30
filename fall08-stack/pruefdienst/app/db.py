@@ -39,3 +39,15 @@ def ausfuehren(sql: str, params: Any = None) -> dict | None:
 
 def json(wert: Any) -> Jsonb:
     return Jsonb(wert)
+
+
+def migrieren() -> list[str]:
+    """Alle *.sql in MIGRATION_DIR ausführen (idempotent geschrieben), damit eine bestehende DB die neuen Spalten bekommt."""
+    if not config.MIGRATION_DIR.is_dir():
+        return []
+    erledigt = []
+    with pool().connection() as con:
+        for f in sorted(config.MIGRATION_DIR.glob("*.sql")):
+            con.execute(f.read_text(encoding="utf-8"))
+            erledigt.append(f.name)
+    return erledigt

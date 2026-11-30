@@ -8,7 +8,7 @@ import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
-from . import config, db, dokument, eml, pruefungen
+from . import config, db, dokument, eml, pruefungen, regeln, weg
 from . import stammdaten as sd
 
 
@@ -167,7 +167,12 @@ ENTSCHEIDUNGEN = ("freigeben", "klaeren", "ablehnen")
 
 
 def speichere_vorschlag(rechnung_id: str, entscheidung: str, begruendungen: list[dict], zusammenfassung: str | None,
-                        quelle: str, srw_job_id: str | None = None) -> dict:
+                        quelle: str, srw_job_id: str | None = None, *, modus: str | None = None, weg_info: dict | None = None,
+                        agent_ergebnis: str | None = None, tokens_ein: int | None = None, tokens_aus: int | None = None,
+                        kosten_eur: float | None = None, agent_einstellung: dict | None = None) -> dict:
+    """Vorschlag speichern. Kontierung, Freigabestufe und Skonto kommen immer aus der letzten Regelprüfung.
+    modus: regeln | mehrstufig | agent (Standard: aus der Quelle). weg_info: Ergebnis von weg.weg_bestimmen –
+    ohne Angabe wird der Weg aus den Befunden der Regelprüfung abgeleitet (nur zur Auswertung)."""
     if entscheidung not in ENTSCHEIDUNGEN:
         raise ValueError(f"entscheidung muss eine von {ENTSCHEIDUNGEN} sein")
     if entscheidung != "freigeben" and not begruendungen:
@@ -175,17 +180,24 @@ def speichere_vorschlag(rechnung_id: str, entscheidung: str, begruendungen: list
     for b in begruendungen:
         if not b.get("text"):
             raise ValueError("Jede Begründung braucht einen Text")
-    r = db.eins("SELECT pruefung FROM app.rechnung WHERE id=%s", (rechnung_id,))
+    r = db.eins("SELECT pruefung, (extrakt->>'brutto')::numeric AS brutto FROM app.rechnung WHERE id=%s", (rechnung_id,))
     if not r or not r["pruefung"]:
         raise ValueError("Rechnung wurde noch nicht geprüft (pruefe_rechnung zuerst aufrufen)")
     p = r["pruefung"]
+    modus = modus or ("regeln" if quelle == "regeln" else "agent")
+    w = weg_info or weg.weg_bestimmen(p.get("befunde") or [], r.get("brutto"))
     vid = uuid.uuid4()
-    db.ausfuehren("INSERT INTO app.vorschlag (id, rechnung_id, quelle, entscheidung, begruendungen, zusammenfassung, freigabe, kontierung, skonto, regelversion, srw_job_id) "
-                  "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+    db.ausfuehren("INSERT INTO app.vorschlag (id, rechnung_id, quelle, entscheidung, begruendungen, zusammenfassung, freigabe, kontierung, skonto, "
+                  "regelversion, srw_job_id, modus, weg, kriterium, agent_ergebnis, tokens_ein, tokens_aus, kosten_eur, agent_einstellung) "
+                  "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
                   (vid, rechnung_id, quelle, entscheidung, db.json(begruendungen), zusammenfassung,
-                   db.json(p["freigabe"]), db.json(p["kontierung"]), db.json(p["skonto"]), p["regelversion"], srw_job_id))
-    protokoll(rechnung_id, "vorschlag", quelle, {"vorschlag_id": str(vid), "entscheidung": entscheidung})
-    return {"vorschlag_id": str(vid), "entscheidung": entscheidung, "freigabe": p["freigabe"]}
+                   db.json(p["freigabe"]), db.json(p["kontierung"]), db.json(p["skonto"]), p["regelversion"], srw_job_id,
+                   modus, w["weg"], w["kriterium"], agent_ergebnis, tokens_ein, tokens_aus, kosten_eur,
+                   db.json(agent_einstellung) if agent_einstellung is not None else None))
+    protokoll(rechnung_id, "vorschlag", quelle, {"vorschlag_id": str(vid), "entscheidung": entscheidung, "modus": modus,
+                                                 "weg": w["weg"], "kriterium": w["kriterium"], "agent_ergebnis": agent_ergebnis})
+    return {"vorschlag_id": str(vid), "entscheidung": entscheidung, "freigabe": p["freigabe"],
+            "modus": modus, "weg": w["weg"], "kriterium": w["kriterium"], "agent_ergebnis": agent_ergebnis}
 
 
 def regelpruefung_vorgang(vorgang_id: str) -> list[dict]:
@@ -196,6 +208,19 @@ def regelpruefung_vorgang(vorgang_id: str) -> list[dict]:
         rv = e["regelvorschlag"]
         out.append({"rechnung_id": rid, **speichere_vorschlag(rid, rv["entscheidung"], rv["begruendungen"], None, "regeln")})
     return out
+
+
+# --------------------------------------------------------------------------- Empfänger des Vorschlags
+
+def empfaenger(vs: dict) -> dict:
+    """Wer bekommt den Vorschlag? Mehrstufig, Weg C: zuerst die Kreditorenbuchhaltung (klärt den Fall),
+    danach die Freigabestufe. Sonst (Weg A/B und Modus regeln/srw): direkt die Freigabestufe."""
+    f = vs.get("freigabe") or {}
+    if vs.get("modus") == "mehrstufig" and vs.get("weg") == "C":
+        m = sd.mitarbeiter(regeln.SACHBEARBEITUNG) or {}
+        return {"name": m.get("name"), "email": m.get("email"), "funktion": m.get("funktion"),
+                "rolle": "Kreditorenbuchhaltung (Klärung vor der Freigabe)"}
+    return {"name": f.get("name"), "email": f.get("email"), "funktion": f.get("funktion"), "rolle": f.get("stufe")}
 
 
 # --------------------------------------------------------------------------- Entscheidungs-Links
@@ -212,7 +237,7 @@ def entscheidung_speichern(rechnung_id: str, aktion: str, token: str, kommentar:
         raise KeyError("Kein Vorschlag zu dieser Rechnung")
     if aktion == "vorschlag_falsch" and not (kommentar or "").strip():
         return {"formular": True, "aktion": aktion, "vorschlag": v["entscheidung"]}
-    person = (v["freigabe"] or {}).get("name")
+    person = empfaenger(v).get("name")
     eid = uuid.uuid4()
     db.ausfuehren("INSERT INTO app.entscheidung (id, rechnung_id, vorschlag_id, aktion, person, kommentar) VALUES (%s,%s,%s,%s,%s,%s)",
                   (eid, rechnung_id, v["id"], aktion, person, kommentar))

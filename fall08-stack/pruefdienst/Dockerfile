@@ -1,8 +1,8 @@
 FROM python:3.12-slim
 
-# poppler (PDF-Text, Seitenbilder) und Tesseract mit deutschem Sprachpaket (Scans)
+# poppler (PDF-Text, Seitenbilder), Tesseract mit deutschem Sprachpaket (Scans), DejaVu-Schrift (Bestellauszug als PDF)
 RUN apt-get update \
- && apt-get install -y --no-install-recommends poppler-utils tesseract-ocr tesseract-ocr-deu \
+ && apt-get install -y --no-install-recommends poppler-utils tesseract-ocr tesseract-ocr-deu fonts-dejavu-core \
  && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /srv

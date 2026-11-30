@@ -1,7 +1,10 @@
 # Fall 08 – Eingangsrechnungen prüfen (Voßkamp)
 # Start:  cp .env.example .env  &&  docker compose up -d --build
-# Oberflächen: n8n http://localhost:5678 · Mailpit (Postfach der Mitarbeitenden) http://localhost:8025
+# Oberflächen: Leitstand http://localhost:8090 (Durchlauf starten, KI-Anfragen, Modellvergleich /benchmark)
+#              LLM-Proxy http://localhost:4000/ui (Modelle, Schlüssel, Kosten)
+#              n8n http://localhost:5678 · Mailpit (Postfach der Mitarbeitenden) http://localhost:8025
 #              Prüfdienst http://localhost:8000/docs
+# Server mit HTTPS und Anmeldung: siehe server/README.md
 
 name: fall08
 
@@ -38,6 +41,8 @@ services:
     depends_on:
       db:
         condition: service_healthy
+      llm-proxy:
+        condition: service_started
     environment:
       DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD}@db:5432/vosskamp
       PRUEFDIENST_TOKEN: ${PRUEFDIENST_TOKEN}
@@ -46,8 +51,27 @@ services:
       BELEG_URL: ${PRUEFDIENST_PUBLIC_URL}/beleg
       REGISTER_DIR: /seed/register
       BANKS_DIR: /seed/banks
+      MIGRATION_DIR: /migrations
+      PRUEFMODUS: ${PRUEFMODUS}
+      UNTERLAGEN_ANHAENGEN: ${UNTERLAGEN_ANHAENGEN:-true}
+      GRENZE_SACHBEARBEITUNG: ${GRENZE_SACHBEARBEITUNG:-1000.00}
+      AGENT_PRUEFUNG_AB_BRUTTO: ${AGENT_PRUEFUNG_AB_BRUTTO-10000.00}   # B7; leer gesetzt = aus (daher "-" statt ":-")
+      # Agent (B1 hybrid, C1) – Standard: über den zentralen LLM-Proxy (llm-proxy/config.yaml)
+      AGENT_ANBIETER: ${AGENT_ANBIETER:-litellm}
+      AGENT_BASE_URL: ${AGENT_BASE_URL:-http://llm-proxy:4000/v1}
+      AGENT_API_KEY: ${AGENT_API_KEY:-${LITELLM_MASTER_KEY}}
+      AGENT_MODELL: ${AGENT_MODELL:-deepseek/deepseek-v4-flash}
+      AGENT_THINKING: ${AGENT_THINKING:-false}
+      AGENT_VISION: ${AGENT_VISION:-false}
+      AGENT_VISION_MODELL: ${AGENT_VISION_MODELL:-deepseek/deepseek-v4-flash-vision-exp}
+      AGENT_TIMEOUT_S: ${AGENT_TIMEOUT_S:-180}
+      AGENT_PREIS_EIN_EUR_MTOK: ${AGENT_PREIS_EIN_EUR_MTOK:-}
+      AGENT_PREIS_AUS_EUR_MTOK: ${AGENT_PREIS_AUS_EUR_MTOK:-}
     volumes:
       - dokumente:/data/dokumente
+      - ./db/migrations:/migrations:ro
+      # Preisvereinbarungen des Einkaufs (PDF) – Anhang in der Ergebnis-Mail
+      - ${FALL08_DATEN}/companies/a_vosskamp/share/S/Einkauf/Preisvereinbarungen:/seed/preisvereinbarungen:ro
       - ${FALL08_DATEN}/world/register:/seed/register:ro
       - ${FALL08_DATEN}/world/banks:/seed/banks:ro
     ports:
@@ -105,6 +129,98 @@ services:
       MP_SMTP_AUTH_ALLOW_INSECURE: "true"
     ports:
       - "8025:8025"   # Weboberfläche: so sehen die Mitarbeitenden die Vorschläge
+
+  leitstand:
+    build: ./leitstand
+    restart: unless-stopped
+    depends_on:
+      pruefdienst:
+        condition: service_healthy
+      llm-proxy:
+        condition: service_started
+    environment:
+      DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD}@db:5432/vosskamp
+      N8N_INTERN: http://n8n:5678
+      MAILPIT_INTERN: http://mailpit:8025
+      EML_DIR: /eml/INBOX
+      N8N_PUBLIC_URL: ${N8N_PUBLIC_URL}
+      MAILPIT_PUBLIC_URL: ${MAILPIT_PUBLIC_URL:-http://localhost:8025}
+      PRUEFDIENST_PUBLIC_URL: ${PRUEFDIENST_PUBLIC_URL}
+      # leer = ohne Anmeldung (lokal). Auf dem Server gesetzt, schützt es auch n8n, Mailpit und Prüfdienst (Caddy).
+      LEITSTAND_PASSWORT: ${LEITSTAND_PASSWORT:-}
+      LEITSTAND_SECRET: ${LEITSTAND_SECRET:-}
+      COOKIE_DOMAIN: ${COOKIE_DOMAIN:-}
+      PRUEFMODUS: ${PRUEFMODUS}
+      AGENT_ANBIETER: ${AGENT_ANBIETER:-litellm}
+      AGENT_MODELL: ${AGENT_MODELL:-deepseek/deepseek-v4-flash}
+      AGENT_THINKING: ${AGENT_THINKING:-false}
+      AGENT_VISION: ${AGENT_VISION:-false}
+      # für die Modellliste im Leitstand (GET /models, beim Proxy mit Datenstandort aus /model/info)
+      AGENT_BASE_URL: ${AGENT_BASE_URL:-http://llm-proxy:4000/v1}
+      AGENT_API_KEY: ${AGENT_API_KEY:-${LITELLM_MASTER_KEY}}
+      # Verwaltung von API-Schlüsseln und Modellen (Tab „KI-Modelle“) über die Admin-Schnittstelle des Proxys
+      LLM_PROXY_URL: http://llm-proxy:4000
+      LLM_PROXY_ADMIN_KEY: ${LITELLM_MASTER_KEY}
+      MIGRATION_DIR: /migrations
+      # Lauf-Log des Modellvergleichs: jeder Durchlauf als Zeile in laeufe.jsonl, dazu laeufe.xlsx (Ordner benchmark-laeufe/)
+      LAUF_LOG_DIR: /daten/laeufe
+      LAUF_QUELLE: ${LAUF_QUELLE:-lokal}
+    volumes:
+      - ${FALL08_DATEN}/companies/a_vosskamp/mail/eml/rechnungseingang@vosskamp-pumpen.example:/eml:ro
+      - ./db/migrations:/migrations:ro
+      - ./benchmark-laeufe:/daten/laeufe
+    ports:
+      - "${LEITSTAND_PORT:-8090}:8090"
+
+  # Eigene Datenbank für den LLM-Proxy anlegen (einmalig, auch bei schon bestehendem Volume)
+  llm-proxy-db:
+    image: postgres:17-alpine
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+    entrypoint: ["/bin/sh", "-c", "psql -h db -U postgres -tAc \"SELECT 1 FROM pg_database WHERE datname='litellm'\" | grep -q 1 || createdb -h db -U postgres litellm"]
+    restart: "no"
+
+  # Zentraler LLM-Proxy (LiteLLM): alle Sprachmodelle (DeepSeek, Anthropic, OpenAI, Google, Mistral, lokal, eigene Endpunkte)
+  # hinter einer OpenAI-kompatiblen Schnittstelle. API-Schlüssel und freigeschaltete Modelle pflegt der Leitstand
+  # (Tab „KI-Modelle“); der Proxy speichert sie verschlüsselt in der Datenbank "litellm".
+  llm-proxy:
+    image: ghcr.io/berriai/litellm:v1.108.0
+    restart: unless-stopped
+    depends_on:
+      llm-proxy-db:
+        condition: service_completed_successfully
+    command: ["--config", "/app/config.yaml", "--port", "4000"]
+    environment:
+      DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD}@db:5432/litellm
+      LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY}
+      LITELLM_SALT_KEY: ${LITELLM_SALT_KEY}
+      STORE_MODEL_IN_DB: "True"            # Schlüssel und Modelle aus dem Leitstand in der DB
+      UI_USERNAME: admin
+      UI_PASSWORD: ${LITELLM_MASTER_KEY}
+    volumes:
+      - ./llm-proxy/config.yaml:/app/config.yaml:ro
+    extra_hosts:
+      - "host.docker.internal:host-gateway"   # Ollama auf dem Host (Linux; Docker Desktop kennt den Namen ohnehin)
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request;urllib.request.urlopen('http://localhost:4000/health/liveliness')\""]
+      interval: 15s
+      timeout: 5s
+      retries: 20
+      start_period: 60s
+    ports:
+      - "127.0.0.1:${LLM_PROXY_PORT:-4000}:4000"   # API + Admin-Oberfläche, nur lokal
+
+  # Attrappe eines Sprachmodells für den Kettentest (kein LLM, keine Kosten):  docker compose --profile test up -d
+  # Im Leitstand als Schlüssel „Eigener Endpunkt“ mit Adresse http://modell-attrappe:9000/v1 anlegen, Modell "attrappe".
+  modell-attrappe:
+    image: python:3.12-slim
+    profiles: ["test"]
+    command: ["python", "/app/attrappe.py"]
+    volumes:
+      - ./llm-proxy/attrappe.py:/app/attrappe.py:ro
 
 volumes:
   db-data:

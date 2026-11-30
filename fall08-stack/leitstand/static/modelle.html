@@ -1,0 +1,294 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fall 08 KI-Modelle</title>
+<style>
+  :root {
+    --bg:#f3f2ef; --karte:#fcfcfb; --text:#0b0b0b; --text2:#52514e; --leise:#898781; --linie:#e1e0d9; --flaeche:#f0efec;
+    --akzent:#1d1d1b; --akzent-text:#ffffff; --gut:#006300; --gut-bg:#ecfdf3; --krit:#b42318; --krit-bg:#fef3f2;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg:#0d0d0d; --karte:#1a1a19; --text:#f0efec; --text2:#c3c2b7; --leise:#898781; --linie:#2c2c2a; --flaeche:#262624;
+      --akzent:#f0efec; --akzent-text:#161615; --gut:#47cd89; --gut-bg:#0b2a1b; --krit:#f97066; --krit-bg:#33110f;
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg:#0d0d0d; --karte:#1a1a19; --text:#f0efec; --text2:#c3c2b7; --leise:#898781; --linie:#2c2c2a; --flaeche:#262624;
+    --akzent:#f0efec; --akzent-text:#161615; --gut:#47cd89; --gut-bg:#0b2a1b; --krit:#f97066; --krit-bg:#33110f;
+    color-scheme: dark;
+  }
+  * { box-sizing:border-box; }
+  [hidden] { display:none !important; }  /* sonst blendet display:flex/grid ausgeblendete Felder wieder ein */
+  html { -webkit-text-size-adjust:100%; }
+  body { margin:0; background:var(--bg); color:var(--text); font:14px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  button, input, select { font:inherit; color:inherit; }
+  .wrap { max-width:1240px; margin:0 auto; padding:0 16px; }
+  main.wrap { padding-top:24px; padding-bottom:64px; }
+  .karte { background:var(--karte); border:1px solid var(--linie); border-radius:14px; padding:20px; margin-bottom:20px; min-width:0; }
+  .karte h2 { margin:0 0 4px; font-size:17px; }
+  .karte h3 { margin:0; font-size:15px; }
+  .unter { color:var(--text2); margin:0 0 16px; }
+  .klein { color:var(--leise); font-size:12px; }
+  .zeile { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+  .raum { flex:1; }
+  .knopf { border:1px solid var(--linie); background:var(--karte); border-radius:8px; padding:6px 12px; font-weight:600; cursor:pointer; white-space:nowrap; }
+  .knopf.primaer { background:var(--akzent); color:var(--akzent-text); border-color:var(--akzent); }
+  .knopf.gefahr { color:var(--krit); }
+  .knopf:disabled { opacity:.5; cursor:not-allowed; }
+  input[type=text], input[type=password], input[type=number], input[type=search], select { border:1px solid var(--linie); background:var(--karte); border-radius:8px; padding:6px 9px; max-width:100%; }
+  .formular { display:grid; grid-template-columns:repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap:10px; align-items:end; }
+  .formular label { display:flex; flex-direction:column; gap:4px; font-size:13px; color:var(--text2); }
+  .chip { display:inline-block; border-radius:999px; padding:1px 9px; font-size:12px; font-weight:600; background:var(--flaeche); color:var(--text2); white-space:nowrap; }
+  .tabelle { overflow-x:auto; -webkit-overflow-scrolling:touch; }
+  table { border-collapse:collapse; width:100%; font-size:13px; }
+  th, td { text-align:left; padding:7px 8px; border-bottom:1px solid var(--linie); white-space:nowrap; vertical-align:middle; }
+  th { color:var(--text2); font-weight:600; }
+  td.zahl, th.zahl { text-align:right; font-variant-numeric:tabular-nums; }
+  .ok { color:var(--gut); } .fehler { color:var(--krit); white-space:normal; }
+  .hinweis { background:var(--flaeche); border-radius:10px; padding:10px 12px; color:var(--text2); font-size:13px; margin:10px 0; }
+  .meldung { position:fixed; bottom:16px; left:50%; transform:translateX(-50%); background:var(--akzent); color:var(--akzent-text); padding:8px 14px; border-radius:10px; display:none; z-index:30; max-width:calc(100% - 32px); }
+  .katalog { margin-top:14px; border-top:1px solid var(--linie); padding-top:14px; }
+  .katalog .tabelle { max-height:420px; overflow:auto; }
+  @media (max-width: 640px) { .karte { padding:16px; } }
+</style>
+</head>
+<body>
+<header id="kopf"></header>
+<script src="/static/kopf.js"></script>
+
+<main class="wrap">
+  <section class="karte">
+    <h2>KI-Modelle</h2>
+    <p class="unter">API-Schlüssel der Anbieter anlegen und je Schlüssel festlegen, welche Modelle der Prüfdienst nutzen darf.
+      Freigeschaltete Modelle stehen sofort in der Modellauswahl und im Modellvergleich. Die Schlüssel liegen verschlüsselt im
+      LLM-Proxy; angezeigt wird nur der Anfang und das Ende.</p>
+    <div id="nur-lesen" class="hinweis" hidden>Nur Admins können Schlüssel anlegen und Modelle freischalten.</div>
+    <div id="fehler" class="hinweis fehler" hidden></div>
+  </section>
+
+  <section class="karte" id="neu-karte" hidden>
+    <h2>Neuer API-Schlüssel</h2>
+    <p class="unter" id="neu-hinweis"></p>
+    <div class="formular">
+      <label>Anbieter <select id="neu-anbieter"></select></label>
+      <label>Name <input type="text" id="neu-name" placeholder="z. B. deepseek-team" autocomplete="off" spellcheck="false"></label>
+      <label id="neu-key-feld">API-Schlüssel <input type="password" id="neu-key" autocomplete="new-password" spellcheck="false"></label>
+      <label id="neu-adresse-feld" hidden>Adresse <input type="text" id="neu-adresse" placeholder="https://…/v1" autocomplete="off" spellcheck="false"></label>
+      <label id="neu-workspace-feld" hidden>Workspace-ID (optional) <input type="text" id="neu-workspace" placeholder="wrkspc_… – nur bei Schlüsseln ohne Workspace" autocomplete="off" spellcheck="false"></label>
+      <label id="neu-standort-feld" hidden>Datenstandort <input type="text" id="neu-standort" placeholder="z. B. EU, Lokal, Hochschule"></label>
+      <button class="knopf primaer" id="neu-speichern">Schlüssel speichern</button>
+    </div>
+  </section>
+
+  <div id="liste"></div>
+</main>
+<div class="meldung" id="meldung" role="status"></div>
+
+<script>
+const $ = s => document.querySelector(s);
+const el = (tag, attrs = {}, text) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); if (text != null) e.textContent = text; return e; };
+const api = async (url, opt = {}) => {
+  const r = await fetch(url, { ...opt, headers: { 'Content-Type': 'application/json', ...(opt.headers || {}) } });
+  let d = {}; try { d = await r.json(); } catch (e) {}
+  if (!r.ok) throw new Error(d.detail || r.statusText);
+  return d;
+};
+const zahl = (v, d = 2) => v == null ? '–' : v.toLocaleString('de-DE', { maximumFractionDigits: d });
+const preis = (e, a) => e == null && a == null ? '–' : `${zahl(e)} / ${zahl(a)} $`;
+const kontext = v => v == null ? '–' : v >= 1000 ? `${Math.round(v / 1000)}k` : String(v);
+function meldung(t) { const m = $('#meldung'); m.textContent = t; m.style.display = 'block'; clearTimeout(meldung.t); meldung.t = setTimeout(() => m.style.display = 'none', 3500); }
+function fehler(e) { $('#fehler').hidden = false; $('#fehler').textContent = e.message || String(e); }
+
+let ANBIETER = {}, ADMIN = false, offen = new Set(), DATEN = null;
+
+function neuFormular() {
+  const a = ANBIETER[$('#neu-anbieter').value] || {};
+  $('#neu-key-feld').hidden = false;
+  $('#neu-key').placeholder = a.schluessel ? '' : 'optional';
+  $('#neu-adresse-feld').hidden = !a.adresse;
+  $('#neu-standort-feld').hidden = a.datenstandort != null;
+  $('#neu-workspace-feld').hidden = !a.workspace;
+  $('#neu-adresse').placeholder = $('#neu-anbieter').value === 'ollama' ? 'http://host.docker.internal:11434' : 'https://…/v1';
+  $('#neu-hinweis').textContent = a.datenstandort ? `Datenstandort: ${a.datenstandort}.` : 'Datenstandort bitte angeben (für den Datenschutz-Vergleich im Modellvergleich).';
+}
+
+async function laden() {
+  try {
+    DATEN = await api('/api/llm/schluessel');
+    $('#fehler').hidden = true;
+  } catch (e) { fehler(e); return; }
+  zeichnen();
+}
+
+function zeichnen() {
+  const box = $('#liste'); box.replaceChildren();
+  if (!DATEN.schluessel.length) {
+    const k = el('section', { class: 'karte' }); k.append(el('p', { class: 'unter', style: 'margin:0' }, 'Noch kein API-Schlüssel angelegt.')); box.append(k);
+  }
+  DATEN.schluessel.forEach(s => box.append(schluesselKarte(s)));
+  if (DATEN.ohne_schluessel.length) {
+    const k = el('section', { class: 'karte' }); k.append(el('h3', {}, 'Feste Einträge (llm-proxy/config.yaml)'));
+    k.append(modellTabelle(DATEN.ohne_schluessel)); box.append(k);
+  }
+}
+
+function schluesselKarte(s) {
+  const a = ANBIETER[s.anbieter] || { name: s.anbieter };
+  const k = el('section', { class: 'karte' });
+  const kopf = el('div', { class: 'zeile' });
+  const titel = el('div');
+  titel.append(el('h3', {}, s.name));
+  titel.append(el('div', { class: 'klein' }, [a.name, s.datenstandort && `Datenstandort ${s.datenstandort}`, s.schluessel_maskiert && s.schluessel_maskiert !== 'ke****el' ? `Schlüssel ${s.schluessel_maskiert}` : null,
+    s.adresse && `Adresse ${s.adresse}`, s.workspace_id && `Workspace ${s.workspace_id}`, s.angelegt_von && `angelegt von ${s.angelegt_von}${s.angelegt_am ? ' am ' + new Date(s.angelegt_am).toLocaleDateString('de-DE') : ''}`].filter(Boolean).join(' · ')));
+  kopf.append(titel, el('span', { class: 'raum' }), el('span', { class: 'chip' }, `${s.modelle.length} Modell${s.modelle.length === 1 ? '' : 'e'} freigeschaltet`));
+  if (ADMIN) {
+    const frei = el('button', { class: 'knopf primaer' }, offen.has(s.name) ? 'Katalog schließen' : 'Modelle freischalten');
+    frei.onclick = () => { offen.has(s.name) ? offen.delete(s.name) : offen.add(s.name); zeichnen(); };
+    const ersetzen = el('button', { class: 'knopf' }, 'Schlüssel ersetzen');
+    ersetzen.onclick = async () => {
+      const neu = prompt(`Neuer API-Schlüssel für „${s.name}“ (die freigeschalteten Modelle bleiben):`);
+      if (!neu) return;
+      try { await api(`/api/llm/schluessel/${encodeURIComponent(s.name)}`, { method: 'PATCH', body: JSON.stringify({ api_key: neu }) }); meldung('Schlüssel ersetzt'); laden(); } catch (e) { fehler(e); }
+    };
+    const loeschen = el('button', { class: 'knopf gefahr' }, 'Löschen');
+    loeschen.onclick = async () => {
+      if (!confirm(`Schlüssel „${s.name}“ löschen? Damit werden auch ${s.modelle.length} freigeschaltete Modelle gesperrt. Das lässt sich nicht rückgängig machen.`)) return;
+      try { await api(`/api/llm/schluessel/${encodeURIComponent(s.name)}`, { method: 'DELETE' }); meldung('Schlüssel gelöscht'); laden(); } catch (e) { fehler(e); }
+    };
+    kopf.append(frei, ersetzen);
+    if (a.workspace) {
+      const ws = el('button', { class: 'knopf' }, 'Workspace-ID');
+      ws.onclick = async () => {
+        const neu = prompt(`Workspace-ID für „${s.name}“ (Anthropic Console → Workspaces, beginnt mit wrkspc_). Leer = ohne Workspace-Header:`, s.workspace_id || '');
+        if (neu === null) return;
+        try { await api(`/api/llm/schluessel/${encodeURIComponent(s.name)}`, { method: 'PATCH', body: JSON.stringify({ workspace_id: neu.trim() }) }); meldung('Workspace-ID gespeichert'); laden(); } catch (e) { fehler(e); }
+      };
+      kopf.append(ws);
+    }
+    kopf.append(loeschen);
+  }
+  k.append(kopf);
+  if (s.modelle.length) k.append(modellTabelle(s.modelle));
+  if (ADMIN && offen.has(s.name)) k.append(katalog(s));
+  return k;
+}
+
+function modellTabelle(liste) {
+  const w = el('div', { class: 'tabelle', style: 'margin-top:12px' });
+  const t = el('table');
+  const kopf = el('tr');
+  ['Modell (Name im Prüfdienst)', 'Datenstandort', 'Preis ein / aus je Mio. Tokens', 'Kontext', 'Bild', 'Test', ''].forEach((h, i) => kopf.append(el('th', { class: i === 2 || i === 3 ? 'zahl' : '' }, h)));
+  t.append(kopf);
+  liste.forEach(m => {
+    const tr = el('tr');
+    tr.append(el('td', {}, m.modell), el('td', {}, m.datenstandort || '–'), el('td', { class: 'zahl' }, preis(m.preis_ein_usd_mtok, m.preis_aus_usd_mtok)),
+              el('td', { class: 'zahl' }, kontext(m.kontext)), el('td', {}, m.bild ? 'ja' : '–'));
+    const testZelle = el('td');
+    const testKnopf = el('button', { class: 'knopf' }, 'Testen');
+    const ergebnis = el('span', { style: 'margin-left:8px' });
+    testKnopf.onclick = async () => {
+      testKnopf.disabled = true; ergebnis.className = 'klein'; ergebnis.textContent = 'läuft …';
+      try {
+        const r = await api(`/api/llm/modelle/${encodeURIComponent(m.id)}/test`, { method: 'POST' });
+        ergebnis.className = r.ok ? 'ok' : 'fehler';
+        ergebnis.textContent = r.ok ? `✓ ${r.dauer_ms} ms · „${r.antwort}“` : `✕ ${r.fehler}`;
+      } catch (e) { ergebnis.className = 'fehler'; ergebnis.textContent = '✕ ' + e.message; }
+      testKnopf.disabled = false;
+    };
+    testZelle.append(testKnopf, ergebnis); tr.append(testZelle);
+    const aktion = el('td');
+    if (ADMIN && m.aus_leitstand) {
+      const b = el('button', { class: 'knopf gefahr' }, 'Sperren');
+      b.onclick = async () => {
+        if (!confirm(`${m.modell} sperren? Der Prüfdienst kann es danach nicht mehr nutzen.`)) return;
+        try { const r = await api(`/api/llm/modelle/${encodeURIComponent(m.id)}`, { method: 'DELETE' });
+              meldung(r.war_gewaehlt ? 'Gesperrt – es war das gewählte Modell: im Leitstand ein anderes wählen' : 'Gesperrt'); laden(); } catch (e) { fehler(e); }
+      };
+      aktion.append(b);
+    }
+    tr.append(aktion); t.append(tr);
+  });
+  w.append(t); return w;
+}
+
+function katalog(s) {
+  const a = ANBIETER[s.anbieter] || {};
+  const box = el('div', { class: 'katalog' });
+  const freigeschaltet = new Set([...DATEN.schluessel.flatMap(x => x.modelle), ...DATEN.ohne_schluessel].map(m => m.modell));
+  const freischalten = async (modell, extra = {}) => {
+    try { await api('/api/llm/modelle', { method: 'POST', body: JSON.stringify({ schluessel: s.name, modell, ...extra }) }); meldung(`${s.anbieter}/${modell} freigeschaltet`); laden(); }
+    catch (e) { fehler(e); }
+  };
+  // Freie Eingabe (immer; bei Ollama und eigenem Endpunkt der einzige Weg)
+  const frei = el('div', { class: 'formular', style: 'margin-bottom:12px' });
+  const name = el('input', { type: 'text', placeholder: a.katalog ? 'Modell, das nicht im Katalog steht' : 'Modellname wie beim Endpunkt, z. B. qwen3:32b', spellcheck: 'false' });
+  const pe = el('input', { type: 'number', step: 'any', min: '0', placeholder: 'Preis ein ($/Mio.)' });
+  const pa = el('input', { type: 'number', step: 'any', min: '0', placeholder: 'Preis aus ($/Mio.)' });
+  const bild = el('input', { type: 'checkbox' });
+  const bildL = el('label', { style: 'flex-direction:row;align-items:center' }); bildL.append(bild, ' kann Bilder lesen');
+  const knopf = el('button', { class: 'knopf' }, 'Freischalten');
+  knopf.onclick = () => name.value.trim() && freischalten(name.value.trim(), { preis_ein_usd_mtok: pe.value, preis_aus_usd_mtok: pa.value, ...(a.katalog ? {} : { bild: bild.checked }) });
+  const l1 = el('label', {}, 'Modell'); l1.append(name);
+  const l2 = el('label', {}, 'Preis Eingabe (optional)'); l2.append(pe);
+  const l3 = el('label', {}, 'Preis Ausgabe (optional)'); l3.append(pa);
+  frei.append(l1, l2, l3); if (!a.katalog) frei.append(bildL); frei.append(knopf);
+  box.append(el('div', { class: 'klein', style: 'margin-bottom:6px' }, a.katalog ? 'Katalog des Anbieters (Preisliste des Proxys): nur Modelle, die Werkzeuge aufrufen können – das braucht der Agent.' : 'Ohne Katalog: Modellnamen eintragen. Ohne Preis werden die Kosten nicht gezählt.'), frei);
+  if (!a.katalog) return box;
+  const suche = el('input', { type: 'search', placeholder: 'Modelle filtern …', style: 'margin-bottom:8px;width:100%;max-width:360px' });
+  const w = el('div', { class: 'tabelle' }); box.append(suche, w);
+  api(`/api/llm/katalog?anbieter=${encodeURIComponent(s.anbieter)}`).then(d => {
+    const fuellen = () => {
+      const q = suche.value.trim().toLowerCase();
+      const t = el('table'); const kopf = el('tr');
+      ['Modell', 'Preis ein / aus je Mio. Tokens', 'Kontext', 'Bild', 'Denkmodus', ''].forEach((h, i) => kopf.append(el('th', { class: i === 1 || i === 2 ? 'zahl' : '' }, h)));
+      t.append(kopf);
+      d.modelle.filter(m => !q || m.modell.toLowerCase().includes(q)).forEach(m => {
+        const tr = el('tr');
+        const nameZelle = el('td', {}, m.modell);
+        if (m.abgekuendigt_ab) nameZelle.append(el('span', { class: 'chip', style: 'margin-left:6px' }, `abgekündigt ab ${m.abgekuendigt_ab}`));
+        tr.append(nameZelle, el('td', { class: 'zahl' }, preis(m.preis_ein_usd_mtok, m.preis_aus_usd_mtok)), el('td', { class: 'zahl' }, kontext(m.kontext)),
+                  el('td', {}, m.bild ? 'ja' : '–'), el('td', {}, m.denken ? 'ja' : '–'));
+        const zelle = el('td');
+        if (freigeschaltet.has(`${s.anbieter}/${m.modell}`)) zelle.append(el('span', { class: 'chip' }, 'freigeschaltet'));
+        else { const b = el('button', { class: 'knopf' }, 'Freischalten'); b.onclick = () => { b.disabled = true; freischalten(m.modell); }; zelle.append(b); }
+        tr.append(zelle); t.append(tr);
+      });
+      w.replaceChildren(t);
+    };
+    suche.oninput = fuellen; fuellen();
+  }).catch(e => w.replaceChildren(el('div', { class: 'fehler' }, e.message)));
+  return box;
+}
+
+$('#neu-anbieter').onchange = neuFormular;
+$('#neu-speichern').onclick = async () => {
+  const body = { anbieter: $('#neu-anbieter').value, name: $('#neu-name').value.trim(), api_key: $('#neu-key').value,
+                 // Ausgeblendete Felder nicht mitschicken: sie behalten ihren Wert, wenn man den Anbieter wechselt
+                 adresse: $('#neu-adresse-feld').hidden ? '' : $('#neu-adresse').value.trim(),
+                 datenstandort: $('#neu-standort-feld').hidden ? '' : $('#neu-standort').value.trim(),
+                 workspace_id: $('#neu-workspace-feld').hidden ? '' : $('#neu-workspace').value.trim() };
+  try {
+    await api('/api/llm/schluessel', { method: 'POST', body: JSON.stringify(body) });
+    $('#neu-key').value = ''; $('#neu-name').value = ''; $('#neu-adresse').value = ''; $('#neu-workspace').value = '';
+    offen.add(body.name.toLowerCase()); meldung('Schlüssel gespeichert – jetzt Modelle freischalten'); laden();
+  } catch (e) { fehler(e); }
+};
+
+(async () => {
+  try {
+    const [ich, anbieter] = await Promise.all([api('/api/ich'), api('/api/llm/anbieter')]);
+    ADMIN = !!ich.admin; ANBIETER = anbieter;
+    $('#nur-lesen').hidden = ADMIN; $('#neu-karte').hidden = !ADMIN;
+    $('#neu-anbieter').replaceChildren(...Object.entries(ANBIETER).map(([k, a]) => el('option', { value: k }, a.name)));
+    neuFormular();
+  } catch (e) { fehler(e); }
+  laden();
+})();
+</script>
+</body>
+</html>

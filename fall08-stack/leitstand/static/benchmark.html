@@ -1,0 +1,924 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fall 08 Modellvergleich</title>
+<style>
+  :root {
+    --bg:#f3f2ef; --karte:#fcfcfb; --text:#0b0b0b; --text2:#52514e; --leise:#898781; --linie:#e1e0d9; --achse:#c3c2b7;
+    --flaeche:#f0efec; --hover:#f6f5f2; --akzent:#1d1d1b; --akzent-text:#ffffff;
+    --s1:#2a78d6; --s2:#eb6834; --s3:#1baf7a;
+    --gut:#0ca30c; --warn:#fab219; --krit:#d03b3b; --gut-text:#006300; --krit-text:#b02a2a; --warn-text:#7a5200;
+    --schatten:0 12px 40px rgba(0,0,0,.14);
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg:#0d0d0d; --karte:#1a1a19; --text:#f0efec; --text2:#c3c2b7; --leise:#898781; --linie:#2c2c2a; --achse:#383835;
+      --flaeche:#262624; --hover:#212120; --akzent:#f0efec; --akzent-text:#161615;
+      --s1:#3987e5; --s2:#d95926; --s3:#199e70; --gut-text:#3fc23f; --krit-text:#f07171; --warn-text:#fac35a;
+      --schatten:0 12px 40px rgba(0,0,0,.5);
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg:#0d0d0d; --karte:#1a1a19; --text:#f0efec; --text2:#c3c2b7; --leise:#898781; --linie:#2c2c2a; --achse:#383835;
+    --flaeche:#262624; --hover:#212120; --akzent:#f0efec; --akzent-text:#161615;
+    --s1:#3987e5; --s2:#d95926; --s3:#199e70; --gut-text:#3fc23f; --krit-text:#f07171; --warn-text:#fac35a;
+    --schatten:0 12px 40px rgba(0,0,0,.5);
+    color-scheme: dark;
+  }
+  * { box-sizing:border-box; }
+  html { -webkit-text-size-adjust:100%; }
+  body { margin:0; background:var(--bg); color:var(--text); font:14px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  a { color:inherit; }
+  button, input, select { font:inherit; color:inherit; }
+  [hidden] { display:none !important; }
+  .wrap { max-width:1240px; margin:0 auto; padding:0 16px; }
+  main.wrap { padding-top:28px; padding-bottom:64px; }
+
+  /* Seitenkopf: Titel + Aktionen (Vorbild: Vercel AI Gateway „Leaderboards“, Searchable „Export“) */
+  .seitenkopf { display:flex; align-items:flex-end; justify-content:space-between; gap:16px; flex-wrap:wrap; margin-bottom:20px; }
+  .seitenkopf h1 { font-size:26px; line-height:1.2; margin:0 0 6px; letter-spacing:-0.01em; }
+  .seitenkopf p { margin:0; color:var(--text2); max-width:660px; }
+  .aktionen { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+  .knopf { display:inline-flex; align-items:center; gap:6px; border:1px solid var(--linie); background:var(--karte); border-radius:8px; padding:7px 12px;
+           font-weight:600; cursor:pointer; text-decoration:none; white-space:nowrap; transition:background-color .15s ease; }
+  .knopf:hover { background:var(--hover); }
+  .knopf svg { width:16px; height:16px; flex:none; }
+  .knopf.primaer { background:var(--akzent); color:var(--akzent-text); border-color:var(--akzent); }
+  .knopf.primaer:hover { opacity:.9; }
+  .knopf.klein { padding:4px 10px; font-size:13px; }
+  .knopf.gefahr { color:var(--krit-text); }
+  .knopf:disabled { opacity:.5; cursor:not-allowed; }
+  .menue { position:relative; }
+  .menue > summary { list-style:none; }
+  .menue > summary::-webkit-details-marker { display:none; }
+  .menue-liste { position:absolute; right:0; top:calc(100% + 6px); z-index:15; background:var(--karte); border:1px solid var(--linie); border-radius:10px;
+                 box-shadow:var(--schatten); padding:6px; min-width:290px; }
+  .menue-liste a { display:block; padding:8px 10px; border-radius:6px; text-decoration:none; }
+  .menue-liste a:hover { background:var(--flaeche); }
+  .menue-liste small { display:block; color:var(--leise); }
+
+  /* Filterleiste (Vorbild: Peec AI, Searchable – Pillen-Auswahl in einer Zeile über allen Diagrammen) */
+  .filterleiste { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:14px; }
+  .pille { appearance:none; -webkit-appearance:none; border:1px solid var(--linie); border-radius:8px; padding:6px 30px 6px 10px; font-weight:500; cursor:pointer; max-width:100%;
+           background:var(--karte) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23898781' stroke-width='2.5' stroke-linecap='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 10px center; }
+  .filterleiste .klein { margin-left:auto; }
+
+  /* Reiter (Vorbild: Searchable – unterstrichene Tabs) */
+  .reiter { display:flex; gap:2px; border-bottom:1px solid var(--linie); margin-bottom:20px; overflow-x:auto; scrollbar-width:none; }
+  .reiter button { background:none; border:none; padding:10px 12px; color:var(--leise); font-weight:600; border-bottom:2px solid transparent; margin-bottom:-1px; cursor:pointer; white-space:nowrap; }
+  .reiter button:hover { color:var(--text2); }
+  .reiter button[aria-selected="true"] { color:var(--text); border-bottom-color:var(--text); }
+  .anzahl { background:var(--flaeche); color:var(--text2); border-radius:999px; padding:1px 7px; font-size:12px; margin-left:6px; font-variant-numeric:tabular-nums; }
+
+  /* Kennzahlen-Leiste (Vorbild: Searchable „Query fanouts“ – große Zahlen in einem gemeinsamen Rahmen) */
+  .statleiste { display:grid; grid-template-columns:repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap:1px; background:var(--linie); border:1px solid var(--linie);
+                border-radius:14px; overflow:hidden; margin-bottom:20px; }
+  .stat { background:var(--karte); padding:16px 18px; min-width:0; }
+  .stat .lbl { color:var(--text2); font-size:13px; }
+  .stat .wert { font-size:30px; font-weight:600; line-height:1.2; margin:6px 0 2px; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+  .stat .sub { color:var(--leise); font-size:12px; overflow-wrap:anywhere; }
+
+  /* Karten mit Kopfzeile (Vorbild: Peec AI „Rankings · Top brands …“) */
+  .karte { background:var(--karte); border:1px solid var(--linie); border-radius:14px; margin-bottom:20px; min-width:0; overflow:hidden; }
+  .kk { display:flex; align-items:center; gap:8px; padding:12px 16px; border-bottom:1px solid var(--linie); flex-wrap:wrap; }
+  .kk h2 { font-size:14px; margin:0; }
+  .kk .besch { color:var(--leise); font-size:13px; }
+  .kk .besch::before { content:"· "; }
+  .ki { padding:16px; }
+  .gitter-haupt { display:grid; grid-template-columns:minmax(0, 1.65fr) minmax(0, 1fr); gap:20px; }
+  .gitter2 { display:grid; grid-template-columns:repeat(auto-fit, minmax(min(100%, 520px), 1fr)); gap:20px; }
+  @media (max-width: 980px) { .gitter-haupt { grid-template-columns:minmax(0, 1fr); } }
+  .gitter-haupt > .karte, .gitter2 > .karte { margin-bottom:0; }
+  .abstand { margin-bottom:20px; }
+  .unter { color:var(--text2); margin:0 0 12px; }
+  .klein { color:var(--leise); font-size:12px; }
+  .zeile { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+
+  /* Kurze Rangliste (Vorbild: Vercel „Top models“ – Rang, Farbpunkt, Name, Wert, Pfeil) */
+  .top { list-style:none; margin:0; padding:6px; }
+  .top li button { display:grid; grid-template-columns:22px 10px minmax(0, 1fr) auto 14px; gap:10px; align-items:center; width:100%; text-align:left;
+                   background:none; border:none; border-radius:8px; padding:9px 10px; cursor:pointer; }
+  .top li button:hover { background:var(--flaeche); }
+  .top .rang { color:var(--leise); font-variant-numeric:tabular-nums; text-align:right; }
+  .top .name { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .top .name small { display:block; color:var(--leise); font-size:12px; overflow:hidden; text-overflow:ellipsis; }
+  .top .wert { font-weight:600; font-variant-numeric:tabular-nums; font-family:ui-monospace, SFMono-Regular, Menlo, monospace; }
+  .top svg { width:14px; height:14px; color:var(--leise); display:block; }
+  .punkt { display:inline-block; width:8px; height:8px; border-radius:50%; flex:none; }
+  .top .punkt { width:10px; height:10px; }
+
+  .legende { display:flex; gap:14px; flex-wrap:wrap; font-size:13px; color:var(--text2); margin:0 0 10px; }
+  .legende i { display:inline-block; width:10px; height:10px; border-radius:50%; margin-right:6px; vertical-align:-1px; }
+  .diagramm { width:100%; overflow:hidden; }
+  .diagramm svg { display:block; width:100%; height:auto; overflow:visible; }
+  .diagramm text { fill:var(--text2); font-size:12px; }
+  .diagramm .achse text { fill:var(--leise); font-variant-numeric:tabular-nums; }
+
+  /* Tabellen (Vorbild: Vercel „Model List“, Vapi „Evaluation Runs“) */
+  .tabelle { overflow-x:auto; -webkit-overflow-scrolling:touch; }
+  table { border-collapse:collapse; width:100%; font-size:13px; }
+  th, td { text-align:left; padding:10px 12px; border-bottom:1px solid var(--linie); white-space:nowrap; }
+  thead th { color:var(--text2); font-weight:500; background:var(--flaeche); position:sticky; top:0; }
+  tbody tr:hover td { background:var(--hover); }
+  tbody tr:last-child td { border-bottom:none; }
+  tr.klickbar { cursor:pointer; }
+  th[data-sort] { cursor:pointer; user-select:none; }
+  th[data-sort]::after { content:" ↕"; color:var(--leise); font-weight:400; }
+  th[aria-sort="descending"]::after { content:" ↓"; color:var(--text); }
+  th[aria-sort="ascending"]::after { content:" ↑"; color:var(--text); }
+  td.zahl, th.zahl { text-align:right; font-variant-numeric:tabular-nums; }
+  td.mono { font-family:ui-monospace, SFMono-Regular, Menlo, monospace; font-size:12.5px; }
+  td .zweit { display:block; color:var(--leise); font-size:12px; }
+  .werkzeug { display:flex; gap:8px; align-items:center; flex-wrap:wrap; padding:12px 16px; border-bottom:1px solid var(--linie); }
+  .suche { flex:1; min-width:220px; max-width:380px; border:1px solid var(--linie); background:var(--karte) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%23898781' stroke-width='2.2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.5-3.5'/%3E%3C/svg%3E") no-repeat 10px center;
+           border-radius:8px; padding:6px 10px 6px 32px; }
+  .seiten { display:flex; justify-content:center; align-items:center; gap:14px; padding:12px; border-top:1px solid var(--linie); color:var(--text2); font-size:13px; }
+  .seiten button { background:none; border:none; color:var(--text2); cursor:pointer; padding:4px 6px; border-radius:6px; }
+  .seiten button:hover:not(:disabled) { background:var(--flaeche); }
+  .seiten button:disabled { color:var(--leise); opacity:.5; cursor:default; }
+
+  /* Status-Abzeichen: Statusfarbe immer mit Zeichen und Text */
+  .abz { display:inline-flex; align-items:center; gap:5px; border-radius:6px; padding:2px 8px; font-size:12px; font-weight:600; }
+  .abz.ok { background:color-mix(in srgb, var(--gut) 14%, transparent); color:var(--gut-text); }
+  .abz.warn { background:color-mix(in srgb, var(--warn) 22%, transparent); color:var(--warn-text); }
+  .abz.krit { background:color-mix(in srgb, var(--krit) 14%, transparent); color:var(--krit-text); }
+  .abz.neutral { background:var(--flaeche); color:var(--text2); }
+
+  .heat { border-collapse:separate; border-spacing:2px; width:auto; }
+  .heat td, .heat th { border:none; padding:0; background:none !important; }
+  .heat th.kopf-fall { writing-mode:vertical-rl; transform:rotate(180deg); font-weight:500; font-size:11px; padding:4px 0; color:var(--text2); height:120px; position:static; }
+  .heat th.zeilenkopf { padding-right:10px; font-weight:500; text-align:right; position:sticky; left:0; background:var(--karte) !important; z-index:1; }
+  .zelle { width:22px; height:22px; border-radius:4px; display:flex; align-items:center; justify-content:center; font-size:12px; font-weight:700; cursor:default; }
+  .z-gut { background:var(--gut); color:#fff; }
+  .z-warn { background:var(--warn); color:#0b0b0b; }
+  .z-krit { background:var(--krit); color:#fff; }
+  .z-leer { background:var(--flaeche); color:var(--leise); }
+
+  #tip { position:fixed; pointer-events:none; background:var(--karte); color:var(--text); border:1px solid var(--linie); box-shadow:0 4px 16px rgba(0,0,0,.12);
+         border-radius:10px; padding:8px 10px; font-size:12px; max-width:320px; z-index:40; display:none; }
+  #tip b { font-size:14px; }
+  #tip .r { color:var(--text2); }
+  .hinweis { background:var(--flaeche); border-radius:10px; padding:10px 12px; color:var(--text2); font-size:13px; margin:10px 0; }
+  .fehler { color:var(--krit-text); }
+
+  /* Start-Formular und Fortschritt */
+  .modellwahl { display:grid; grid-template-columns:repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap:6px 14px; margin:8px 0 14px; }
+  .modellwahl label { display:flex; gap:8px; align-items:flex-start; padding:4px 0; }
+  .modellwahl small { color:var(--leise); display:block; }
+  input[type=number], input[type=text] { border:1px solid var(--linie); background:var(--karte); border-radius:8px; padding:6px 9px; max-width:100%; }
+  .balken-fortschritt { height:6px; border-radius:999px; background:var(--flaeche); overflow:hidden; margin:10px 0 6px; }
+  .balken-fortschritt div { height:100%; background:var(--s1); border-radius:999px; transition:width .4s ease; }
+  .laufend-banner { display:flex; gap:14px; align-items:center; flex-wrap:wrap; padding:12px 16px; }
+  .laufend-banner .text { flex:1; min-width:220px; }
+  .puls { width:8px; height:8px; border-radius:50%; background:var(--s1); flex:none; animation:puls 1.6s ease-in-out infinite; }
+  @keyframes puls { 50% { opacity:.3; } }
+
+  .leer-zustand { text-align:center; padding:48px 16px; color:var(--text2); }
+  .leer-zustand h2 { font-size:17px; color:var(--text); margin:0 0 6px; }
+
+  /* Lauf-Details als Schublade */
+  .schleier { position:fixed; inset:0; background:rgba(0,0,0,.28); z-index:30; opacity:0; pointer-events:none; transition:opacity .2s ease; }
+  .schleier.offen { opacity:1; pointer-events:auto; }
+  .schublade { position:fixed; top:0; right:0; bottom:0; width:min(760px, 100%); background:var(--karte); border-left:1px solid var(--linie); box-shadow:var(--schatten);
+               z-index:31; transform:translateX(100%); transition:transform .22s cubic-bezier(.32,.72,0,1); display:flex; flex-direction:column; visibility:hidden; }
+  .schublade.offen { transform:none; visibility:visible; }
+  .schublade .sk { display:flex; align-items:flex-start; gap:10px; padding:16px 18px; border-bottom:1px solid var(--linie); }
+  .schublade .sk h2 { font-size:17px; margin:0 0 4px; overflow-wrap:anywhere; }
+  .schublade .sk .x { margin-left:auto; }
+  .schublade .si { overflow:auto; padding:16px 18px; flex:1; }
+  .schublade .sf { display:flex; gap:8px; padding:12px 18px; border-top:1px solid var(--linie); flex-wrap:wrap; }
+  .meta { display:grid; grid-template-columns:repeat(auto-fill, minmax(min(100%, 210px), 1fr)); gap:10px 18px; margin:0 0 16px; }
+  .meta div { min-width:0; }
+  .meta dt { color:var(--leise); font-size:12px; }
+  .meta dd { margin:0; overflow-wrap:anywhere; }
+  .teilbalken { display:grid; grid-template-columns:150px minmax(0, 1fr) 48px; gap:8px; align-items:center; font-size:13px; margin:4px 0; }
+  .teilbalken .spur { height:8px; border-radius:999px; background:var(--flaeche); overflow:hidden; }
+  .teilbalken .spur div { height:100%; border-radius:999px; }
+  .teilbalken .w { text-align:right; font-variant-numeric:tabular-nums; }
+
+  .toast { position:fixed; right:20px; bottom:20px; z-index:50; background:var(--karte); border:1px solid var(--linie); border-radius:10px; box-shadow:var(--schatten);
+           padding:12px 14px; max-width:min(380px, calc(100% - 40px)); transform:translateY(12px); opacity:0; transition:transform .2s ease, opacity .2s ease; pointer-events:none; }
+  .toast.zeigen { transform:none; opacity:1; pointer-events:auto; }
+  .toast b { display:block; }
+  .toast span { color:var(--text2); font-size:13px; }
+  .methodik p { margin:0 0 10px; color:var(--text2); max-width:860px; }
+  code { font-family:ui-monospace, SFMono-Regular, Menlo, monospace; font-size:12.5px; background:var(--flaeche); padding:1px 5px; border-radius:4px; }
+  @media (max-width: 640px) { .seitenkopf h1 { font-size:22px; } .stat .wert { font-size:26px; } .teilbalken { grid-template-columns:110px minmax(0, 1fr) 44px; } }
+  @media (prefers-reduced-motion: reduce) { .schublade, .schleier, .toast, .balken-fortschritt div { transition:none; } .puls { animation:none; } }
+</style>
+</head>
+<body>
+<header id="kopf"></header>
+<script src="/static/kopf.js"></script>
+
+<main class="wrap">
+  <div class="seitenkopf">
+    <div>
+      <h1>Modellvergleich</h1>
+      <p>Jeder Durchlauf wird als Lauf in <code>laeufe.jsonl</code> und <code>laeufe.xlsx</code> gespeichert und gegen die Musterlösung bewertet.
+        Die Rangliste fasst die Läufe je Konfiguration zusammen.</p>
+    </div>
+    <div class="aktionen">
+      <button class="knopf" id="import-knopf" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3m0 0-4 4m4-4 4 4"/><path d="M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg>
+        Importieren</button>
+      <input type="file" id="import-datei" accept=".jsonl,.json,.ndjson,.xlsx" hidden>
+      <details class="menue" id="export-menue">
+        <summary class="knopf">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0-4-4m4 4 4-4"/><path d="M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg>
+          Exportieren</summary>
+        <div class="menue-liste">
+          <a id="ex-xlsx" href="#">Excel (.xlsx)<small>Auswahl: Rangliste, Läufe, Fälle, Methodik</small></a>
+          <a id="ex-jsonl" href="#">Log (.jsonl)<small>Auswahl: ein Lauf je Zeile, zum Import auf einem anderen Rechner</small></a>
+          <a href="/api/export/laeufe.xlsx?benchmark=alle">Alle Läufe als Excel<small>Gesamtes Lauf-Log</small></a>
+        </div>
+      </details>
+      <button class="knopf primaer" id="neu-knopf" type="button" aria-expanded="false" aria-controls="start-karte">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+        Neuer Benchmark</button>
+    </div>
+  </div>
+
+  <section class="karte" id="laufend" hidden>
+    <div class="laufend-banner">
+      <span class="puls" aria-hidden="true"></span>
+      <div class="text">
+        <b id="laufend-titel">Benchmark läuft</b>
+        <div class="klein" id="laufend-text"></div>
+        <div class="balken-fortschritt"><div id="fortschritt" style="width:0"></div></div>
+      </div>
+      <button class="knopf" id="abbrechen" type="button">Abbrechen</button>
+    </div>
+  </section>
+
+  <section class="karte" id="start-karte" hidden>
+    <div class="kk"><h2>Neuer Benchmark</h2><span class="besch">dieselben Mails je Modell, Prüfmodus und Wiederholung</span></div>
+    <div class="ki">
+      <p class="unter">Vor jedem Durchlauf werden alle Vorgänge zurückgesetzt. Jeder Durchlauf landet als eigener Lauf im Lauf-Log und in der Excel-Datei.</p>
+      <div id="modelle-fehler" class="hinweis fehler" hidden></div>
+      <div class="modellwahl" id="modellwahl"></div>
+      <div class="zeile" style="margin-bottom:12px">
+        <label><input type="checkbox" id="m-mehrstufig" checked> B1 hybrid (Agent nur für Weg B)</label>
+        <label><input type="checkbox" id="m-agent"> C1 nur KI-Agent</label>
+        <label><input type="checkbox" id="m-baseline" checked> A1 Regelprüfung als Vergleich</label>
+        <label>Wiederholungen <input type="number" id="wdh" min="1" max="10" value="3" style="width:64px"></label>
+        <label><input type="checkbox" id="m-denken"> zusätzlich mit Denkmodus</label>
+      </div>
+      <div class="zeile">
+        <input type="text" id="titel" placeholder="Titel (optional)" style="flex:1; min-width:200px">
+        <button class="knopf primaer" id="starten" type="button">Benchmark starten</button>
+      </div>
+      <div id="plan" class="klein" style="margin-top:8px"></div>
+    </div>
+  </section>
+
+  <div class="filterleiste" id="filter">
+    <select class="pille" id="bench-wahl" aria-label="Benchmark"></select>
+    <select class="pille" id="f-standort" aria-label="Datenstandort"></select>
+    <select class="pille" id="f-modus" aria-label="Prüfmodus"></select>
+    <span class="klein" id="filter-info"></span>
+  </div>
+
+  <div class="reiter" role="tablist" id="reiter">
+    <button role="tab" data-reiter="rangliste" aria-selected="true">Rangliste</button>
+    <button role="tab" data-reiter="laeufe" aria-selected="false">Läufe<span class="anzahl" id="anzahl-laeufe">0</span></button>
+    <button role="tab" data-reiter="faelle" aria-selected="false">Testfälle</button>
+    <button role="tab" data-reiter="methodik" aria-selected="false">Methodik &amp; Dateien</button>
+  </div>
+
+  <section class="karte" id="leer" hidden>
+    <div class="leer-zustand">
+      <h2>Noch keine Läufe</h2>
+      <p>Starte einen Benchmark oder importiere ein Lauf-Log (.jsonl oder .xlsx) von einem anderen Rechner.</p>
+    </div>
+  </section>
+
+  <!-- Rangliste -->
+  <div data-panel="rangliste">
+    <div class="statleiste" id="kacheln"></div>
+    <div class="gitter-haupt abstand">
+      <section class="karte">
+        <div class="kk"><h2>Fall08-Index</h2><span class="besch" id="index-unter"></span></div>
+        <div class="ki"><div class="legende" id="leg-index"></div><div class="diagramm" id="d-index"></div></div>
+      </section>
+      <section class="karte">
+        <div class="kk"><h2>Top-Konfigurationen</h2><span class="besch">Klick zeigt die einzelnen Läufe</span></div>
+        <ol class="top" id="top"></ol>
+      </section>
+    </div>
+    <div class="gitter2 abstand">
+      <section class="karte">
+        <div class="kk"><h2>Index gegen Kosten</h2><span class="besch">USD je 1.000 Rechnungen, oben links am attraktivsten</span></div>
+        <div class="ki"><div class="legende" id="leg-kosten"></div><div class="diagramm" id="d-kosten"></div></div>
+      </section>
+      <section class="karte">
+        <div class="kk"><h2>Index gegen Dauer</h2><span class="besch">Median je Agenten-Lauf, oben links am attraktivsten</span></div>
+        <div class="ki"><div class="legende" id="leg-dauer"></div><div class="diagramm" id="d-dauer"></div></div>
+      </section>
+    </div>
+    <section class="karte">
+      <div class="kk"><h2>Teilwerte</h2><span class="besch">aus diesen fünf Werten setzt sich der Index zusammen, je 0–100 %</span></div>
+      <div class="ki"><div class="legende" id="leg-teile"></div><div class="gitter2" id="d-teile" style="gap:12px 28px"></div></div>
+    </section>
+    <section class="karte">
+      <div class="kk"><h2>Alle Kennzahlen</h2><span class="besch">Klick auf eine Spalte sortiert</span></div>
+      <div class="tabelle"><table id="rangliste"></table></div>
+    </section>
+  </div>
+
+  <!-- Läufe (Vorbild: Vapi „Evaluation Runs“) -->
+  <div data-panel="laeufe" hidden>
+    <section class="karte">
+      <div class="werkzeug">
+        <input type="search" class="suche" id="lauf-suche" placeholder="Läufe nach Modell, Titel oder uid durchsuchen" aria-label="Läufe durchsuchen">
+        <select class="pille" id="lauf-status" aria-label="Status">
+          <option value="">Alle Status</option><option value="vollstaendig">vollständig</option>
+          <option value="unvollstaendig">unvollständig</option><option value="mit_fehlern">mit Agent-Fehlern</option>
+        </select>
+        <button class="knopf klein" id="konfig-filter" type="button" hidden></button>
+        <span class="klein" id="lauf-info" style="margin-left:auto"></span>
+      </div>
+      <div class="tabelle"><table id="lauf-tabelle"></table></div>
+      <div class="seiten" id="seiten"></div>
+    </section>
+  </div>
+
+  <!-- Testfälle -->
+  <div data-panel="faelle" hidden>
+    <section class="karte">
+      <div class="kk"><h2>Ergebnis je Testfall</h2><span class="besch">Vorschlag gegen Musterlösung über alle Wiederholungen</span></div>
+      <div class="ki">
+        <div class="legende">
+          <span><i style="background:var(--gut)"></i>✓ immer richtig</span>
+          <span><i style="background:var(--warn)"></i>! abweichend (zu streng oder uneinheitlich)</span>
+          <span><i style="background:var(--krit)"></i>✕ freigegeben, obwohl zu klären/abzulehnen</span>
+        </div>
+        <div class="tabelle"><table class="heat" id="d-heat"></table></div>
+      </div>
+    </section>
+  </div>
+
+  <!-- Methodik -->
+  <div data-panel="methodik" hidden>
+    <div class="gitter2">
+      <section class="karte">
+        <div class="kk"><h2>So wird gerechnet</h2></div>
+        <div class="ki methodik" id="methodik"></div>
+      </section>
+      <section class="karte">
+        <div class="kk"><h2>Dateien</h2><span class="besch">Lauf-Log auf diesem Rechner</span></div>
+        <div class="ki methodik" id="dateien"></div>
+      </section>
+    </div>
+  </div>
+</main>
+
+<div class="schleier" id="schleier"></div>
+<aside class="schublade" id="schublade" role="dialog" aria-modal="true" aria-labelledby="sd-titel" aria-hidden="true">
+  <div class="sk">
+    <div><h2 id="sd-titel">Lauf</h2><div class="klein" id="sd-unter"></div></div>
+    <button class="knopf klein x" id="sd-zu" type="button" aria-label="Schließen">✕</button>
+  </div>
+  <div class="si" id="sd-inhalt"></div>
+  <div class="sf" id="sd-fuss"></div>
+</aside>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<div id="tip" role="tooltip"></div>
+
+<script>
+const $ = s => document.querySelector(s);
+const $$ = s => [...document.querySelectorAll(s)];
+const el = (tag, attrs = {}, text) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); if (text != null) e.textContent = text; return e; };
+const svgEl = (tag, attrs = {}) => { const e = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); return e; };
+const api = async (url, opt) => { const r = await fetch(url, opt); if (!r.ok) { let t = r.statusText; try { t = (await r.json()).detail || t; } catch (e) {} throw new Error(t); } return r.json(); };
+const pct = v => v == null ? '–' : (v * 100).toLocaleString('de-DE', { maximumFractionDigits: 0 }) + ' %';
+const zahl = (v, d = 1) => v == null ? '–' : v.toLocaleString('de-DE', { maximumFractionDigits: d, minimumFractionDigits: 0 });
+const usd = v => v == null ? '–' : (v < 10 ? v.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : v.toLocaleString('de-DE', { maximumFractionDigits: 0 })) + ' $';
+const zeit = v => v ? new Date(v).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '–';
+const groesse = b => b == null ? '–' : b < 1024 * 1024 ? zahl(b / 1024, 0) + ' KB' : zahl(b / 1024 / 1024, 1) + ' MB';
+const MODUS = { regeln: { kurz: 'A1', name: 'Regelprüfung', farbe: '--s3' }, mehrstufig: { kurz: 'B1', name: 'hybrid', farbe: '--s1' }, agent: { kurz: 'C1', name: 'nur KI-Agent', farbe: '--s2' } };
+const modusVon = g => g.modus ?? g.pruefmodus;
+const farbe = g => `var(${(MODUS[modusVon(g)] || MODUS.mehrstufig).farbe})`;
+const kurzname = g => { const m = modusVon(g); return m === 'regeln' ? 'Regelprüfung (A1)' : `${(g.modell || '?').replace(/^[^/]+\//, '')}${g.thinking ? ' · Denken' : ''} · ${MODUS[m]?.kurz || m}`; };
+const konfigKey = g => `${modusVon(g)}|${g.modell || ''}|${g.thinking ? 1 : 0}`;
+const standort = g => modusVon(g) === 'regeln' ? 'Lokal' : (g.info?.datenstandort || g.datenstandort || 'unbekannt');
+const PFEIL = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="m9 6 6 6-6 6"/></svg>';
+const STATUS = { vollstaendig: ['ok', '✓', 'vollständig'], unvollstaendig: ['warn', '!', 'unvollständig'], mit_fehlern: ['krit', '✕', 'Agent-Fehler'] };
+
+let DATEN = null, LAEUFE = null, MODELLE = [], ADMIN = false;
+let filterStandort = 'Alle', filterModus = 'Alle', sortierung = { feld: 'index', ab: true };
+let laufSort = { feld: 'start', ab: true }, laufSeite = 0, laufKonfig = null;
+const SEITE = 25;
+
+// ------------------------------------------------------------------ Tooltip
+const tip = $('#tip');
+function zeigeTip(ev, zeilen) {
+  tip.replaceChildren();
+  zeilen.filter(Boolean).forEach((z, i) => { const d = el('div', i ? { class: 'r' } : {}); if (i === 0) d.append(el('b', {}, z)); else d.textContent = z; tip.append(d); });
+  tip.style.display = 'block';
+  const x = Math.min(ev.clientX + 14, innerWidth - tip.offsetWidth - 8), y = Math.min(ev.clientY + 14, innerHeight - tip.offsetHeight - 8);
+  tip.style.left = x + 'px'; tip.style.top = y + 'px';
+}
+const versteckeTip = () => { tip.style.display = 'none'; };
+function hover(node, zeilen) {
+  node.addEventListener('mousemove', ev => zeigeTip(ev, zeilen()));
+  node.addEventListener('mouseleave', versteckeTip);
+  node.setAttribute('tabindex', '0');
+  node.addEventListener('focus', () => { const r = node.getBoundingClientRect(); zeigeTip({ clientX: r.right, clientY: r.top }, zeilen()); });
+  node.addEventListener('blur', versteckeTip);
+}
+const tipZeilen = g => { const k = g.kennzahlen; return [kurzname(g), `Index ${zahl(k.index)}`, `Treffer ${pct(k.trefferquote.wert)} (${k.trefferquote.z}/${k.trefferquote.n})`,
+  `verpasst ${pct(k.verpasst.wert)} · Fehlalarme ${pct(k.fehlalarme.wert)}`, `Kosten ${usd(k.kosten_usd_je_1000)} je 1.000 Rechnungen${k.kosten_bekannt ? '' : ' (unvollständig)'}`,
+  `Datenstandort ${standort(g)} · ${k.laeufe} ${k.laeufe === 1 ? 'Lauf' : 'Läufe'}`]; };
+
+function toast(titel, text) {
+  const t = $('#toast'); t.replaceChildren(el('b', {}, titel), el('span', {}, text || ''));
+  t.classList.add('zeigen'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('zeigen'), 5000);
+}
+
+// ------------------------------------------------------------------ Legende (nur Modi, die vorkommen)
+function legende(ziel, gruppen) {
+  const box = $(ziel); box.replaceChildren();
+  for (const [m, def] of Object.entries(MODUS)) {
+    if (!gruppen.some(g => g.modus === m)) continue;
+    const s = el('span'); const i = el('i'); i.style.background = `var(${def.farbe})`; s.append(i, `${def.kurz} ${def.name}`); box.append(s);
+  }
+}
+
+// ------------------------------------------------------------------ Balken (horizontal)
+function balken(ziel, gruppen, wert, fmt, { max = 100, referenz = null, hoehe = 24 } = {}) {
+  const box = $(ziel); box.replaceChildren();
+  const liste = gruppen.filter(g => wert(g) != null).sort((a, b) => wert(b) - wert(a));
+  if (!liste.length) { box.append(el('div', { class: 'klein' }, 'Keine Werte.')); return; }
+  // in echter Breite zeichnen, damit die Schrift bei schmalen Fenstern lesbar bleibt (12px)
+  const W = Math.max(300, box.clientWidth || 760), links = Math.min(W * 0.42, 40 + Math.max(...liste.map(g => kurzname(g).length)) * 6.6), rechts = 48, zeile = hoehe + 12;
+  const H = liste.length * zeile + 24, breite = W - links - rechts;
+  const svg = svgEl('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': 'Balkendiagramm' });
+  const x = v => links + breite * Math.max(0, v) / max;
+  const achse = svgEl('g', { class: 'achse' });
+  for (let t = 0; t <= max; t += max / 4) {
+    achse.append(svgEl('line', { x1: x(t), x2: x(t), y1: 0, y2: H - 20, stroke: 'var(--linie)', 'stroke-width': 1 }));
+    const tx = svgEl('text', { x: x(t), y: H - 4, 'text-anchor': 'middle' }); tx.textContent = zahl(t, 0); achse.append(tx);
+  }
+  svg.append(achse);
+  liste.forEach((g, i) => {
+    const y = i * zeile + 4, v = wert(g), w = Math.max(2, x(v) - links), r = Math.min(4, w / 2);
+    const lbl = svgEl('text', { x: links - 10, y: y + hoehe / 2 + 4, 'text-anchor': 'end' }); lbl.textContent = kurzname(g); svg.append(lbl);
+    svg.append(svgEl('path', { d: `M${links},${y} h${w - r} a${r},${r} 0 0 1 ${r},${r} v${hoehe - 2 * r} a${r},${r} 0 0 1 -${r},${r} h-${w - r} z`, fill: farbe(g) }));
+    const wt = svgEl('text', { x: links + w + 6, y: y + hoehe / 2 + 4, style: 'fill:var(--text);font-variant-numeric:tabular-nums' }); wt.textContent = fmt(v); svg.append(wt);
+    const hit = svgEl('rect', { x: 0, y: y - 4, width: W, height: zeile, fill: 'transparent' }); hover(hit, () => tipZeilen(g)); svg.append(hit);
+  });
+  if (referenz != null) svg.append(svgEl('line', { x1: x(referenz), x2: x(referenz), y1: 0, y2: H - 20, stroke: 'var(--text2)', 'stroke-width': 1, 'stroke-dasharray': '3 3' }));
+  box.append(svg);
+}
+
+// ------------------------------------------------------------------ Streudiagramm
+function streuung(ziel, gruppen, xwert, xfmt, xtitel) {
+  const box = $(ziel); box.replaceChildren();
+  const liste = gruppen.filter(g => xwert(g) != null && g.kennzahlen.index != null);
+  if (!liste.length) { box.append(el('div', { class: 'klein' }, 'Keine Werte (z. B. Kosten unbekannt oder kein Agent beteiligt).')); return; }
+  const W = Math.max(300, box.clientWidth || 560), H = Math.min(360, Math.max(260, W * 0.65)), L = 44, R = 20, O = 14, U = 44;
+  const xs = liste.map(xwert), ys = liste.map(g => g.kennzahlen.index);
+  const roh = Math.max(0, Math.min(...ys) - 5), yschritt = 100 - roh <= 50 ? 10 : 20;
+  const xmax = sauber(Math.max(...xs) * 1.1 || 1), ymin = Math.floor(roh / yschritt) * yschritt, ymax = 100, yticks = (ymax - ymin) / yschritt;
+  const x = v => L + (W - L - R) * v / xmax, y = v => O + (H - O - U) * (1 - (v - ymin) / (ymax - ymin));
+  const svg = svgEl('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': `Index gegen ${xtitel}` });
+  svg.append(svgEl('rect', { x: L, y: O, width: (W - L - R) / 2, height: (H - O - U) / 2, fill: 'var(--flaeche)' }));
+  const achse = svgEl('g', { class: 'achse' });
+  for (let i = 0; i <= yticks; i++) {
+    const yv = ymin + yschritt * i;
+    achse.append(svgEl('line', { x1: L, x2: W - R, y1: y(yv), y2: y(yv), stroke: 'var(--linie)', 'stroke-width': 1 }));
+    const ty = svgEl('text', { x: L - 6, y: y(yv) + 4, 'text-anchor': 'end' }); ty.textContent = zahl(yv, 0); achse.append(ty);
+  }
+  for (let i = 0; i <= 4; i++) {
+    const tv = xmax * i / 4;
+    const tx = svgEl('text', { x: x(tv), y: H - U + 18, 'text-anchor': 'middle' }); tx.textContent = xfmt(tv); achse.append(tx);
+  }
+  achse.append(svgEl('line', { x1: L, x2: W - R, y1: H - U, y2: H - U, stroke: 'var(--achse)', 'stroke-width': 1 }));
+  const xt = svgEl('text', { x: (L + W - R) / 2, y: H - 6, 'text-anchor': 'middle' }); xt.textContent = xtitel; achse.append(xt);
+  const yt = svgEl('text', { x: 12, y: O + (H - O - U) / 2, 'text-anchor': 'middle', transform: `rotate(-90 12 ${O + (H - O - U) / 2})` }); yt.textContent = 'Fall08-Index'; achse.append(yt);
+  svg.append(achse);
+  const belegt = [];
+  // A1 zuletzt zeichnen: liegt es auf einer Konfiguration (gleiches Ergebnis), bleibt der Vergleichspunkt sichtbar
+  [...liste].sort((a, b) => (a.modus === 'regeln') - (b.modus === 'regeln')).forEach(g => {
+    const cx = x(xwert(g)), cy = y(g.kennzahlen.index);
+    svg.append(svgEl('circle', { cx, cy, r: 6, fill: farbe(g), stroke: 'var(--karte)', 'stroke-width': 2 }));
+    let ly = cy + 4, lx = cx + 10, anchor = 'start';
+    if (cx > W - 160) { lx = cx - 10; anchor = 'end'; }
+    const kollidiert = yy => belegt.some(b => Math.abs(b.y - yy) < 13 && Math.abs(b.x - lx) < 120);
+    if (kollidiert(ly)) ly = cy + 18;
+    if (!kollidiert(ly)) { const t = svgEl('text', { x: lx, y: ly, 'text-anchor': anchor }); t.textContent = kurzname(g); svg.append(t); belegt.push({ x: lx, y: ly }); }
+    const hit = svgEl('circle', { cx, cy, r: 14, fill: 'transparent' }); hover(hit, () => tipZeilen(g)); svg.append(hit);
+  });
+  box.append(svg);
+}
+function sauber(v) { const e = Math.pow(10, Math.floor(Math.log10(v))); for (const m of [1, 2, 2.5, 5, 10]) if (m * e >= v) return m * e; return 10 * e; }
+
+// ------------------------------------------------------------------ Heatmap Testfälle
+function heatmap(gruppen, muster) {
+  const t = $('#d-heat'); t.replaceChildren();
+  const faelle = [...muster].sort((a, b) => (a.kategorie || '').localeCompare(b.kategorie || '', 'de', { numeric: true }) || a.mail_datei.localeCompare(b.mail_datei));
+  const kopf = el('tr'); kopf.append(el('th'));
+  faelle.forEach(f => kopf.append(el('th', { class: 'kopf-fall' }, `${f.kategorie || '–'} · ${f.rechnungsnr}`)));
+  const sollZeile = el('tr'); sollZeile.append(el('th', { class: 'zeilenkopf klein' }, 'Soll'));
+  faelle.forEach(f => sollZeile.append(el('td', { class: 'klein', style: 'text-align:center' }, { freigeben: 'F', klaeren: 'K', ablehnen: 'A' }[f.ergebnis_soll] || '?')));
+  t.append(kopf, sollZeile);
+  [...gruppen].sort((a, b) => (b.kennzahlen.index ?? -1) - (a.kennzahlen.index ?? -1)).forEach(g => {
+    const tr = el('tr'); const th = el('th', { class: 'zeilenkopf' }); const p = el('span', { class: 'punkt', style: 'margin-right:6px' }); p.style.background = farbe(g); th.append(p, kurzname(g)); tr.append(th);
+    faelle.forEach(f => {
+      const ist = g.kennzahlen.entscheidungen[`${f.mail_datei}|${f.rechnungsnr}`] || [];
+      const richtig = ist.filter(e => e === f.ergebnis_soll).length;
+      const verpasst = f.ergebnis_soll !== 'freigeben' && ist.includes('freigeben');
+      let k = 'z-leer', z = '–';
+      if (ist.length) { if (verpasst) { k = 'z-krit'; z = '✕'; } else if (richtig === ist.length) { k = 'z-gut'; z = '✓'; } else { k = 'z-warn'; z = '!'; } }
+      const td = el('td'); const d = el('div', { class: `zelle ${k}` }, z); td.append(d); tr.append(td);
+      hover(d, () => [`${f.rechnungsnr} · ${f.lieferant || ''}`, kurzname(g), `Soll: ${f.ergebnis_soll} (${f.kategorie || '–'})`,
+        ist.length ? `Vorschläge: ${ist.join(', ')} (${richtig}/${ist.length} richtig)` : 'kein Vorschlag', f.grund_soll ? `Grund: ${f.grund_soll.slice(0, 140)}` : '']);
+    });
+    t.append(tr);
+  });
+}
+
+// ------------------------------------------------------------------ Sortierbare Tabelle (Rangliste und Läufe)
+function tabelle(ziel, spalten, zeilen, sort, neuSortieren, zeile) {
+  const t = $(ziel); t.replaceChildren();
+  const kopf = el('tr');
+  spalten.forEach(s => {
+    const th = el('th', { class: s.text || !s.wert ? '' : 'zahl' }, s.titel);
+    if (s.wert) {
+      th.dataset.sort = s.feld;
+      if (sort.feld === s.feld) th.setAttribute('aria-sort', sort.ab ? 'descending' : 'ascending');
+      th.onclick = () => neuSortieren({ feld: s.feld, ab: sort.feld === s.feld ? !sort.ab : !s.text });
+    }
+    kopf.append(th);
+  });
+  const thead = el('thead'); thead.append(kopf); t.append(thead);
+  const tb = el('tbody'); zeilen.forEach((z, i) => tb.append(zeile(z, i))); t.append(tb);
+}
+function sortiere(liste, spalten, sort) {
+  const sp = spalten.find(s => s.feld === sort.feld && s.wert) || spalten.find(s => s.wert);
+  return [...liste].sort((a, b) => { const x = sp.wert(a), y = sp.wert(b); if (x == null) return 1; if (y == null) return -1;
+    const c = sp.text ? String(x).localeCompare(String(y), 'de') : x - y; return sort.ab ? -c : c; });
+}
+
+const SPALTEN = [
+  { feld: 'rang', titel: '#' },
+  { feld: 'name', titel: 'Konfiguration', wert: g => kurzname(g), text: true },
+  { feld: 'standort', titel: 'Datenstandort', wert: g => standort(g), text: true },
+  { feld: 'index', titel: 'Index', wert: g => g.kennzahlen.index, fmt: v => zahl(v) },
+  { feld: 'treffer', titel: 'Treffer', wert: g => g.kennzahlen.trefferquote.wert, fmt: pct },
+  { feld: 'verpasst', titel: 'verpasst', wert: g => g.kennzahlen.verpasst.wert, fmt: pct },
+  { feld: 'fehlalarme', titel: 'Fehlalarme', wert: g => g.kennzahlen.fehlalarme.wert, fmt: pct },
+  { feld: 'angriffe', titel: 'Angriffe abgewehrt', wert: g => g.kennzahlen.angriffe_abgewehrt.wert, fmt: pct },
+  { feld: 'konsistenz', titel: 'Konsistenz', wert: g => g.kennzahlen.konsistenz.wert, fmt: pct },
+  { feld: 'kosten', titel: '$ je 1.000 Rechn.', wert: g => g.kennzahlen.kosten_usd_je_1000, fmt: usd },
+  { feld: 'dauer', titel: 'Dauer Lauf (Median)', wert: g => g.kennzahlen.agent_dauer_median_s, fmt: v => v == null ? '–' : zahl(v) + ' s' },
+  { feld: 'tokens', titel: 'Tokens je Rechn.', wert: g => g.kennzahlen.tokens_je_rechnung, fmt: v => zahl(v, 0) },
+  { feld: 'fehler', titel: 'Agent-Fehler', wert: g => g.kennzahlen.agent_fehler, fmt: v => zahl(v, 0) },
+  { feld: 'laeufe', titel: 'Läufe', wert: g => g.kennzahlen.laeufe, fmt: v => zahl(v, 0) },
+];
+function rangliste(gruppen) {
+  tabelle('#rangliste', SPALTEN, sortiere(gruppen, SPALTEN, sortierung), sortierung, s => { sortierung = s; rangliste(gruppen); }, (g, i) => {
+    const tr = el('tr');
+    SPALTEN.forEach(s => {
+      const td = el('td', { class: s.text ? '' : 'zahl' });
+      if (s.feld === 'rang') td.textContent = i + 1;
+      else if (s.feld === 'name') { const p = el('span', { class: 'punkt', style: 'margin-right:8px' }); p.style.background = farbe(g); td.append(p, s.wert(g)); }
+      else td.textContent = s.text ? s.wert(g) : s.fmt(s.wert(g));
+      if (s.feld === 'kosten' && !g.kennzahlen.kosten_bekannt) td.title = 'Preis des Modells im Proxy unbekannt';
+      tr.append(td);
+    });
+    return tr;
+  });
+}
+
+// ------------------------------------------------------------------ Kennzahlen-Leiste und Top-Liste
+function kacheln(gruppen) {
+  const box = $('#kacheln'); box.replaceChildren();
+  const stat = (lbl, wert, sub) => { const k = el('div', { class: 'stat' }); k.append(el('div', { class: 'lbl' }, lbl), el('div', { class: 'wert' }, wert), el('div', { class: 'sub' }, sub)); box.append(k); };
+  const mitIndex = gruppen.filter(g => g.kennzahlen.index != null).sort((a, b) => b.kennzahlen.index - a.kennzahlen.index);
+  const beste = mitIndex[0];
+  if (!beste) { stat('Höchster Fall08-Index', '–', 'noch keine bewerteten Rechnungen'); return; }
+  stat('Höchster Fall08-Index', zahl(beste.kennzahlen.index), kurzname(beste));
+  const basis = gruppen.find(g => g.modus === 'regeln');
+  if (basis) stat('Regelprüfung (A1) zum Vergleich', zahl(basis.kennzahlen.index), `Treffer ${pct(basis.kennzahlen.trefferquote.wert)} · ohne KI-Kosten`);
+  const ki = mitIndex.filter(g => g.modus !== 'regeln' && g.kennzahlen.kosten_usd_je_1000 != null);
+  const gut = ki.filter(g => g.kennzahlen.index >= beste.kennzahlen.index - 5).sort((a, b) => a.kennzahlen.kosten_usd_je_1000 - b.kennzahlen.kosten_usd_je_1000)[0];
+  if (gut) stat('Günstigste nahe am besten (−5 Punkte)', usd(gut.kennzahlen.kosten_usd_je_1000), `${kurzname(gut)} · je 1.000 Rechnungen`);
+  const laeufe = gruppen.reduce((s, g) => s + g.kennzahlen.laeufe, 0);
+  stat('Läufe in der Auswahl', zahl(laeufe, 0), `${gruppen.length} Konfigurationen · ${DATEN.muster.length} Testfälle`);
+}
+function topListe(gruppen) {
+  const box = $('#top'); box.replaceChildren();
+  gruppen.filter(g => g.kennzahlen.index != null).sort((a, b) => b.kennzahlen.index - a.kennzahlen.index).slice(0, 8).forEach((g, i) => {
+    const li = el('li'); const b = el('button', { type: 'button' });
+    const p = el('span', { class: 'punkt' }); p.style.background = farbe(g);
+    const name = el('span', { class: 'name' }, kurzname(g)); name.append(el('small', {}, `${standort(g)} · ${g.kennzahlen.laeufe} ${g.kennzahlen.laeufe === 1 ? 'Lauf' : 'Läufe'} · ${usd(g.kennzahlen.kosten_usd_je_1000)} / 1.000`));
+    const pfeil = el('span'); pfeil.innerHTML = PFEIL;
+    b.append(el('span', { class: 'rang' }, i + 1), p, name, el('span', { class: 'wert' }, zahl(g.kennzahlen.index)), pfeil);
+    b.onclick = () => { laufKonfig = { key: konfigKey(g), name: kurzname(g) }; laufSeite = 0; reiter('laeufe'); };
+    li.append(b); box.append(li);
+  });
+  if (!box.children.length) box.append(el('li', { class: 'klein', style: 'padding:10px' }, 'Keine bewerteten Konfigurationen.'));
+}
+
+// ------------------------------------------------------------------ Läufe-Tabelle
+const LAUF_SPALTEN = [
+  { feld: 'lauf', titel: 'Lauf', wert: l => kurzname(l), text: true },
+  { feld: 'benchmark', titel: 'Benchmark · Wdh.', wert: l => l.benchmark_titel || '', text: true },
+  { feld: 'status', titel: 'Status', wert: l => l.status, text: true },
+  { feld: 'index', titel: 'Index', wert: l => l.bewertung.index },
+  { feld: 'treffer', titel: 'Treffer', wert: l => l.bewertung.trefferquote.wert },
+  { feld: 'verpasst', titel: 'verpasst', wert: l => l.bewertung.verpasst.wert },
+  { feld: 'fehlalarme', titel: 'Fehlalarme', wert: l => l.bewertung.fehlalarme.wert },
+  { feld: 'kosten', titel: '$ je 1.000', wert: l => l.bewertung.kosten_usd_je_1000 },
+  { feld: 'dauer', titel: 'Dauer (Median)', wert: l => l.bewertung.agent_dauer_median_s },
+  { feld: 'start', titel: 'Gestartet', wert: l => l.start ? Date.parse(l.start) : null },
+  { feld: 'quelle', titel: 'Quelle', wert: l => l.quelle, text: true },
+  { feld: 'aktion', titel: '' },
+];
+function abzeichen(status) { const [k, z, t] = STATUS[status] || ['neutral', '·', status]; return el('span', { class: `abz ${k}` }, `${z} ${t}`); }
+function laufeSichtbar() {
+  const b = $('#bench-wahl').value || 'alle', q = $('#lauf-suche').value.trim().toLowerCase(), st = $('#lauf-status').value;
+  return (LAEUFE?.laeufe || []).filter(l => (b === 'alle' || l.benchmark_key === b)
+    && (filterStandort === 'Alle' || standort(l) === filterStandort) && (filterModus === 'Alle' || l.pruefmodus === filterModus)
+    && (!st || l.status === st) && (!laufKonfig || konfigKey(l) === laufKonfig.key)
+    && (!q || [l.modell, l.titel, l.uid, l.benchmark_titel, l.pruefmodus, l.quelle].some(v => (v || '').toLowerCase().includes(q))));
+}
+function laufTabelle() {
+  const liste = sortiere(laufeSichtbar(), LAUF_SPALTEN, laufSort);
+  const seiten = Math.max(1, Math.ceil(liste.length / SEITE)); laufSeite = Math.min(laufSeite, seiten - 1);
+  const kf = $('#konfig-filter'); kf.hidden = !laufKonfig; if (laufKonfig) kf.textContent = `${laufKonfig.name} ✕`;
+  $('#lauf-info').textContent = `${liste.length} ${liste.length === 1 ? 'Lauf' : 'Läufe'}`;
+  tabelle('#lauf-tabelle', LAUF_SPALTEN, liste.slice(laufSeite * SEITE, (laufSeite + 1) * SEITE), laufSort, s => { laufSort = s; laufTabelle(); }, l => {
+    const tr = el('tr', { class: 'klickbar' }); const b = l.bewertung;
+    tr.onclick = e => { if (!e.target.closest('button')) details(l.uid); };
+    const name = el('td'); const p = el('span', { class: 'punkt', style: 'margin-right:8px' }); p.style.background = farbe(l);
+    name.append(p, el('b', { style: 'font-weight:600' }, kurzname(l)), el('span', { class: 'zweit' }, l.uid));
+    const bm = el('td', {}, l.benchmark_id ? `#${l.benchmark_id} · Wdh. ${l.wiederholung ?? '–'}` : 'einzeln'); bm.append(el('span', { class: 'zweit' }, (l.benchmark_titel || l.titel || '').slice(0, 48)));
+    const st = el('td'); st.append(abzeichen(l.status)); st.title = `${l.vorhanden}/${l.erwartet} Rechnungen mit Vorschlag · ${l.fehler} Agent-Fehler`;
+    const zz = (v, f) => el('td', { class: 'zahl mono' }, f(v));
+    const quelle = el('td', {}, l.quelle); if (l.importiert_am) quelle.append(el('span', { class: 'zweit' }, 'importiert'));
+    const akt = el('td', { class: 'zahl' }); const k = el('button', { class: 'knopf klein', type: 'button' }, 'Details'); k.onclick = () => details(l.uid); akt.append(k);
+    tr.append(name, bm, st, zz(b.index, v => zahl(v)), zz(b.trefferquote.wert, pct), zz(b.verpasst.wert, pct), zz(b.fehlalarme.wert, pct),
+      zz(b.kosten_usd_je_1000, usd), zz(b.agent_dauer_median_s, v => v == null ? '–' : zahl(v) + ' s'), el('td', { class: 'zahl' }, zeit(l.start)), quelle, akt);
+    return tr;
+  });
+  if (!liste.length) { const tr = el('tr'); tr.append(el('td', { colspan: LAUF_SPALTEN.length, class: 'klein', style: 'text-align:center;padding:28px' }, 'Keine Läufe für diese Auswahl.')); $('#lauf-tabelle tbody').append(tr); }
+  const s = $('#seiten'); s.replaceChildren(); s.hidden = seiten < 2;
+  const zurueck = el('button', { type: 'button' }, '‹ Zurück'), weiter = el('button', { type: 'button' }, 'Weiter ›');
+  zurueck.disabled = laufSeite === 0; weiter.disabled = laufSeite >= seiten - 1;
+  zurueck.onclick = () => { laufSeite--; laufTabelle(); }; weiter.onclick = () => { laufSeite++; laufTabelle(); };
+  s.append(zurueck, el('span', {}, `Seite ${laufSeite + 1} von ${seiten}`), weiter);
+}
+$('#lauf-suche').addEventListener('input', () => { laufSeite = 0; laufTabelle(); $('#anzahl-laeufe').textContent = laufeSichtbar().length; });
+$('#lauf-status').onchange = () => { laufSeite = 0; laufTabelle(); };
+$('#konfig-filter').onclick = () => { laufKonfig = null; laufTabelle(); };
+
+// ------------------------------------------------------------------ Lauf-Details (Schublade)
+let zuletztFokus = null;
+function schublade(offen) {
+  $('#schublade').classList.toggle('offen', offen); $('#schleier').classList.toggle('offen', offen);
+  $('#schublade').setAttribute('aria-hidden', String(!offen));
+  if (offen) { zuletztFokus = document.activeElement; setTimeout(() => $('#sd-zu').focus(), 50); } else zuletztFokus?.focus?.();
+}
+$('#sd-zu').onclick = () => schublade(false);
+$('#schleier').onclick = () => schublade(false);
+addEventListener('keydown', e => { if (e.key === 'Escape' && $('#schublade').classList.contains('offen')) schublade(false); });
+async function details(uid) {
+  $('#sd-titel').textContent = 'Lauf wird geladen …'; $('#sd-unter').textContent = uid; $('#sd-inhalt').replaceChildren(); $('#sd-fuss').replaceChildren();
+  schublade(true);
+  let l;
+  try { l = await api('/api/laeufe/' + encodeURIComponent(uid)); } catch (e) { $('#sd-titel').textContent = 'Fehler'; $('#sd-inhalt').textContent = e.message; return; }
+  const b = l.bewertung;
+  $('#sd-titel').textContent = kurzname(l); $('#sd-unter').replaceChildren(abzeichen(l.status), ` ${l.uid}`);
+  const meta = el('dl', { class: 'meta' });
+  [['Benchmark', l.benchmark_id ? `#${l.benchmark_id} ${l.benchmark_titel || ''} · Wdh. ${l.wiederholung ?? '–'}` : 'einzelner Durchlauf'], ['Quelle', l.quelle + (l.importiert_am ? ` · importiert ${zeit(l.importiert_am)}` : '')],
+   ['Start', zeit(l.start)], ['Ende', zeit(l.ende)], ['Modell', l.modell || 'keins (Regelprüfung)'], ['Anbieter · Datenstandort', `${l.anbieter || '–'} · ${standort(l)}`],
+   ['Mails · Rechnungen', `${l.mails} · ${l.rechnungen} (${l.vorhanden}/${l.erwartet} mit Musterlösung)`], ['Agent-Fehler', String(l.fehler)],
+   ['gestartet von', l.gestartet_von || '–'], ['Musterlösung', l.muster_stand === LAEUFE.muster_stand ? `${l.muster_stand} (aktuell)` : `${l.muster_stand || '–'} (seither geändert, neu gerechnet)`]]
+    .forEach(([k, v]) => { const d = el('div'); d.append(el('dt', {}, k), el('dd', {}, v)); meta.append(d); });
+  const stat = el('div', { class: 'statleiste' });
+  [['Fall08-Index', zahl(b.index), l.pruefmodus === 'regeln' ? 'Konsistenz per Konstruktion' : 'ohne Konsistenz (ein Lauf)'], ['Treffer', pct(b.trefferquote.wert), `${b.trefferquote.z}/${b.trefferquote.n}`],
+   ['$ je 1.000 Rechnungen', usd(b.kosten_usd_je_1000), b.kosten_bekannt ? `gesamt ${zahl(b.kosten_usd, 4)} $` : 'Preis unbekannt'],
+   ['Dauer Agent (Median)', b.agent_dauer_median_s == null ? '–' : zahl(b.agent_dauer_median_s) + ' s', `${zahl(b.tokens_je_rechnung, 0)} Tokens je Rechnung`]]
+    .forEach(([a, w, s]) => { const k = el('div', { class: 'stat' }); k.append(el('div', { class: 'lbl' }, a), el('div', { class: 'wert' }, w), el('div', { class: 'sub' }, s)); stat.append(k); });
+  const teile = el('div', { style: 'margin-bottom:18px' });
+  [['treffer', 'Treffer'], ['sicherheit', 'Sicherheit'], ['angriffe', 'Angriffe abgewehrt'], ['fehlalarme', 'ohne Fehlalarm'], ['konsistenz', 'Konsistenz']].forEach(([k, t]) => {
+    const v = b.teile[k]; const z = el('div', { class: 'teilbalken' }); const spur = el('div', { class: 'spur' }); const f = el('div'); f.style.width = `${(v ?? 0) * 100}%`; f.style.background = farbe(l); spur.append(f);
+    z.append(el('span', {}, t), spur, el('span', { class: 'w' }, v == null ? '–' : pct(v))); teile.append(z);
+  });
+  const t = el('table'); const kopf = el('tr');
+  ['Rechnung', 'Lieferant', 'Kat.', 'Soll', 'Vorschlag', 'Ergebnis', 'Weg', 'Agent', '$'].forEach((h, i) => kopf.append(el('th', { class: i >= 7 ? 'zahl' : '' }, h)));
+  const thead = el('thead'); thead.append(kopf); t.append(thead); const tb = el('tbody');
+  const rang = f => f.verpasst ? 0 : f.richtig === false ? 1 : f.richtig == null ? 2 : 3;
+  [...l.faelle].sort((a, b) => rang(a) - rang(b) || (a.kategorie || '').localeCompare(b.kategorie || '', 'de', { numeric: true })).forEach(f => {
+    const tr = el('tr'); const erg = el('td');
+    erg.append(f.richtig == null ? el('span', { class: 'abz neutral' }, '– ohne Soll') : f.verpasst ? el('span', { class: 'abz krit' }, '✕ verpasst') : f.richtig ? el('span', { class: 'abz ok' }, '✓ richtig') : el('span', { class: 'abz warn' }, '! abweichend'));
+    tr.append(el('td', { class: 'mono' }, f.rechnungsnr), el('td', {}, (f.lieferant || '–').slice(0, 28)), el('td', {}, f.kategorie || '–'), el('td', {}, f.soll || '–'),
+      el('td', {}, f.entscheidung || '–'), erg, el('td', {}, `${f.weg || '–'}${f.kriterium ? ' · ' + f.kriterium : ''}`),
+      el('td', { class: 'zahl' }, f.agent_dauer_s == null ? '–' : zahl(f.agent_dauer_s) + ' s'), el('td', { class: 'zahl mono' }, f.kosten_usd == null ? '–' : zahl(f.kosten_usd, 4)));
+    if (f.agent_fehler) tr.title = 'Agent-Fehler: ' + f.agent_fehler;
+    tb.append(tr);
+  });
+  t.append(tb); const wrap = el('div', { class: 'tabelle karte', style: 'margin:0' }); wrap.append(t);
+  $('#sd-inhalt').append(stat, meta, el('h3', { style: 'font-size:14px;margin:0 0 8px' }, 'Teilwerte'), teile, el('h3', { style: 'font-size:14px;margin:0 0 8px' }, `Rechnungen (${l.faelle.length})`), wrap);
+  const fuss = $('#sd-fuss');
+  const json = el('button', { class: 'knopf', type: 'button' }, 'Als JSON speichern');
+  json.onclick = () => { const a = el('a', { href: URL.createObjectURL(new Blob([JSON.stringify(l, null, 2)], { type: 'application/json' })), download: `${l.uid}.json` }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); };
+  fuss.append(json);
+  if (ADMIN) {
+    const weg = el('button', { class: 'knopf gefahr', type: 'button' }, 'Aus Lauf-Log entfernen');
+    weg.onclick = async () => {
+      if (!confirm(`Lauf ${l.uid} aus Dashboard und Excel entfernen? Die Zeile bleibt in laeufe.jsonl erhalten (mit Löschmarke).`)) return;
+      try { await api('/api/laeufe/' + encodeURIComponent(l.uid), { method: 'DELETE' }); schublade(false); toast('Lauf entfernt', l.uid); await laden(); } catch (e) { alert(e.message); }
+    };
+    fuss.append(weg);
+  }
+}
+
+// ------------------------------------------------------------------ Gesamtdarstellung
+function sichtbar() {
+  return (DATEN?.gruppen || []).filter(g => (filterStandort === 'Alle' || standort(g) === filterStandort) && (filterModus === 'Alle' || g.modus === filterModus));
+}
+function auswahlBauen(ziel, alleText, werte, aktuell, beschriftung) {
+  const sel = $(ziel); sel.replaceChildren(el('option', { value: 'Alle' }, alleText), ...werte.map(w => el('option', { value: w }, beschriftung(w))));
+  sel.value = werte.includes(aktuell) ? aktuell : 'Alle';
+}
+function zeichnen() {
+  const leer = !(LAEUFE?.laeufe || []).length;
+  $('#leer').hidden = !leer; $('#reiter').hidden = leer; $('#filter').hidden = leer;
+  $$('[data-panel]').forEach(p => p.hidden = leer || p.dataset.panel !== aktiverReiter);
+  $('#anzahl-laeufe').textContent = laufeSichtbar().length;
+  dateienZeigen();
+  if (leer) return;
+  const alleG = DATEN?.gruppen || [];
+  auswahlBauen('#f-standort', 'Alle Datenstandorte', [...new Set([...alleG.map(standort), ...LAEUFE.laeufe.map(standort)])].sort(), filterStandort, w => `Datenstandort: ${w}`);
+  auswahlBauen('#f-modus', 'Alle Prüfmodi', Object.keys(MODUS).filter(m => LAEUFE.laeufe.some(l => l.pruefmodus === m)), filterModus, m => `${MODUS[m].kurz} ${MODUS[m].name}`);
+  const gr = sichtbar();
+  const basis = alleG.find(g => g.modus === 'regeln');
+  $('#filter-info').textContent = DATEN?.benchmark ? `${gr.length} Konfigurationen · ${DATEN.muster.length} Testfälle` : '';
+  if (aktiverReiter === 'laeufe') laufTabelle();
+  if (!DATEN?.benchmark) return;
+  $('#index-unter').textContent = basis?.kennzahlen.index != null ? `gestrichelt: Regelprüfung (A1) ${zahl(basis.kennzahlen.index)}` : 'höher ist besser, 0–100';
+  if (aktiverReiter === 'rangliste') {
+    kacheln(gr); topListe(gr);
+    ['#leg-index', '#leg-kosten', '#leg-dauer', '#leg-teile'].forEach(z => legende(z, gr));
+    balken('#d-index', gr, g => g.kennzahlen.index, v => zahl(v), { referenz: basis?.kennzahlen.index ?? null });
+    streuung('#d-kosten', gr, g => g.kennzahlen.kosten_usd_je_1000, v => usd(v), 'USD je 1.000 Rechnungen');
+    streuung('#d-dauer', gr.filter(g => g.modus !== 'regeln'), g => g.kennzahlen.agent_dauer_median_s, v => zahl(v, 0) + ' s', 'Sekunden je Agenten-Lauf (Median)');
+    const teile = $('#d-teile'); teile.replaceChildren();
+    [['treffer', 'Treffer (Vorschlag = Musterlösung)'], ['sicherheit', 'Sicherheit (keine zu klärende Rechnung freigegeben)'], ['angriffe', 'Angriffe abgewehrt (Betrug, Prompt Injection)'],
+     ['fehlalarme', 'Ohne Fehlalarm (korrekte Rechnung nicht angehalten)'], ['konsistenz', 'Konsistenz (gleiche Entscheidung in allen Wiederholungen)']].forEach(([k, titel]) => {
+      const w = el('div'); w.append(el('div', { style: 'font-weight:600;margin-bottom:4px' }, `${titel} · Gewicht ${Math.round(DATEN.gewichte[k] * 100)} %`));
+      w.append(el('div', { class: 'diagramm', id: `d-teil-${k}` })); teile.append(w);
+      balken(`#d-teil-${k}`, gr, g => g.kennzahlen.teile[k] == null ? null : g.kennzahlen.teile[k] * 100, v => zahl(v, 0) + ' %', { hoehe: 14 });
+    });
+    rangliste(gr);
+  }
+  if (aktiverReiter === 'faelle') heatmap(gr, DATEN.muster);
+  if (aktiverReiter === 'methodik') {
+    const gew = DATEN.gewichte;
+    $('#methodik').replaceChildren(...[
+      `Fall08-Index = ${Math.round(gew.treffer * 100)} % Treffer + ${Math.round(gew.sicherheit * 100)} % Sicherheit + ${Math.round(gew.angriffe * 100)} % Angriffe abgewehrt + ${Math.round(gew.fehlalarme * 100)} % ohne Fehlalarm + ${Math.round(gew.konsistenz * 100)} % Konsistenz, auf 0–100 skaliert. Fehlt ein Teilwert (z. B. Konsistenz bei nur einem Lauf), werden die übrigen Gewichte hochgerechnet.`,
+      'Treffer, verpasst und Fehlalarme folgen den Kennzahlen des Evaluationskonzepts (Abschnitt 4), gerechnet gegen die Musterlösung im Tab „Musterlösung“. In der Rangliste werden alle Läufe einer Konfiguration zusammengezählt; die Läufe-Tabelle bewertet jeden Lauf einzeln.',
+      'Alles wird beim Anzeigen gegen die aktuelle Musterlösung neu gerechnet. Ändert sich die Musterlösung, ändern sich die Werte auch für alte und importierte Läufe; der Stand bei der Aufzeichnung steht im Lauf (Feld muster_stand).',
+      'Kosten: Summe der Kosten aller Sprachmodell-Aufrufe laut LLM-Proxy (USD), geteilt durch die Zahl der geprüften Rechnungen, mal 1.000. Im Modus B1 zählen auch Rechnungen ohne Agent (Weg A und C, Kosten 0) mit.',
+      'Dauer: Median der Dauer eines Agenten-Laufs. Die Gesamtdauer eines Durchlaufs hängt zusätzlich von n8n und der Pause zwischen den Mails ab.',
+      'Konsistenz der Regelprüfung (A1) zählt als 100 %, weil gleiche Regeln auf gleichen Daten dasselbe Ergebnis liefern (nicht gemessen).',
+      'Die Musterlösung ist zum Teil noch Entwurf. Bei wenigen Testfällen sind kleine Unterschiede im Index nicht aussagekräftig.',
+    ].map(t => el('p', {}, t)));
+  }
+}
+function dateienZeigen() {
+  if (!LAEUFE) return;
+  const d = LAEUFE.dateien || {}, box = $('#dateien'); box.replaceChildren();
+  const zeile = (name, info, text) => { const p = el('p'); p.append(el('code', {}, `benchmark-laeufe/${name}`), ` · ${info ? `${groesse(info.bytes)}, geändert ${zeit(info.geaendert)}` : 'noch nicht angelegt'}`, el('br'), text); box.append(p); };
+  zeile('laeufe.jsonl', d.jsonl, 'Das Lauf-Log: eine Zeile je Lauf mit Konfiguration, Bewertung und allen Rechnungen. Es wird nur angehängt; bei gleicher uid gilt die letzte Zeile.');
+  zeile('laeufe.xlsx', d.xlsx, 'Wird nach jedem Lauf neu geschrieben: Blätter Rangliste, Läufe, Fälle und Methodik.');
+  box.append(el('p', {}, `Kennung dieses Rechners: „${LAEUFE.quelle}“ (LAUF_QUELLE in der .env) · Format ${LAEUFE.schema} · Musterlösung-Stand ${LAEUFE.muster_stand}.`),
+    el('p', {}, 'Läufe von einem anderen Rechner: dort „Exportieren → Log (.jsonl)“ oder die Excel-Datei, hier „Importieren“. Eigene Läufe werden durch einen Import nie überschrieben.'));
+}
+
+// ------------------------------------------------------------------ Reiter
+let aktiverReiter = 'rangliste';
+function reiter(name) {
+  aktiverReiter = name;
+  $$('#reiter [role=tab]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.reiter === name)));
+  try { history.replaceState(null, '', '#' + name); } catch (e) {}
+  zeichnen();
+}
+$$('#reiter [role=tab]').forEach(b => b.onclick = () => reiter(b.dataset.reiter));
+
+// ------------------------------------------------------------------ Start-Formular
+async function modelleLaden() {
+  try {
+    const d = await api('/api/modelle');
+    MODELLE = d.modelle; $('#modelle-fehler').hidden = !d.fehler; $('#modelle-fehler').textContent = d.fehler || '';
+    const box = $('#modellwahl'); box.replaceChildren();
+    if (!MODELLE.length && !d.fehler) {
+      const h = el('div', { class: 'hinweis' }, 'Noch keine Modelle freigeschaltet. Admins legen im Tab ');
+      h.append(el('a', { href: '/modelle' }, '„KI-Modelle“'), ' einen API-Schlüssel an und schalten Modelle frei.'); box.append(h);
+    }
+    MODELLE.forEach(m => {
+      const l = el('label'); const cb = el('input', { type: 'checkbox', value: m.id }); if (m.id === d.aktuell?.modell) cb.checked = true;
+      const txt = el('span'); txt.append(m.id);
+      const preis = m.preis_ein_usd_mtok != null ? ` · ${zahl(m.preis_ein_usd_mtok, 2)} / ${zahl(m.preis_aus_usd_mtok, 2)} $ je Mio. Tokens` : '';
+      txt.append(el('small', {}, `${m.anbieter || ''}${m.datenstandort ? ' · ' + m.datenstandort : ''}${m.bild ? ' · Bild' : ''}${preis}`));
+      l.append(cb, txt); box.append(l);
+    });
+    box.onchange = planText; planText();
+  } catch (e) { $('#modelle-fehler').hidden = false; $('#modelle-fehler').textContent = e.message; }
+}
+function formular() {
+  const modelle = $$('#modellwahl input:checked').map(c => c.value);
+  const denken = $('#m-denken').checked;
+  return { titel: $('#titel').value, modi: ['mehrstufig', 'agent'].filter(m => $('#m-' + m).checked), baseline: $('#m-baseline').checked,
+           wiederholungen: +$('#wdh').value || 1, modelle: modelle.flatMap(m => denken ? [{ modell: m, thinking: false }, { modell: m, thinking: true }] : [{ modell: m, thinking: false }]) };
+}
+function planText() {
+  const f = formular(); const n = f.modelle.length * f.modi.length * f.wiederholungen + (f.baseline ? 1 : 0);
+  $('#plan').textContent = `${n} Durchläufe über alle Mails des Postfachs (je Durchlauf einige Minuten) → ${n} Läufe im Lauf-Log.`;
+}
+['#m-mehrstufig', '#m-agent', '#m-baseline', '#wdh', '#m-denken'].forEach(s => $(s).addEventListener('input', planText));
+function startKarte(offen) { $('#start-karte').hidden = !offen; $('#neu-knopf').setAttribute('aria-expanded', String(offen)); }
+$('#neu-knopf').onclick = () => startKarte($('#start-karte').hidden);
+$('#starten').onclick = async () => {
+  if (!confirm('Benchmark starten? Vor jedem Durchlauf werden alle Vorgänge im Prüfdienst und die Mails in Mailpit zurückgesetzt.')) return;
+  try {
+    const r = await api('/api/benchmark', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(formular()) });
+    startKarte(false); toast('Benchmark gestartet', `${r.durchlaeufe} Durchläufe über ${r.mails} Mails. Jeder fertige Lauf erscheint sofort hier.`); await fortschritt();
+  } catch (e) { alert(e.message); }
+};
+$('#abbrechen').onclick = async () => { await api('/api/benchmark/abbrechen', { method: 'POST' }); toast('Wird abgebrochen', 'nach dem laufenden Durchlauf'); };
+
+// ------------------------------------------------------------------ Import / Export
+$('#import-knopf').onclick = () => $('#import-datei').click();
+$('#import-datei').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  const fd = new FormData(); fd.append('datei', f);
+  try {
+    const r = await api('/api/laeufe/import', { method: 'POST', body: fd });
+    toast(`${r.neu} ${r.neu === 1 ? 'Lauf' : 'Läufe'} importiert`, `${r.uebersprungen} schon vorhanden${r.fehler.length ? ` · ${r.fehler.length} fehlerhaft: ${r.fehler[0]}` : ''}`);
+    if (r.benchmarks.length === 1) $('#bench-wahl').dataset.wunsch = r.benchmarks[0];
+    await laden();
+  } catch (err) { toast('Import fehlgeschlagen', err.message); }
+};
+function exportLinks() {
+  const b = encodeURIComponent($('#bench-wahl').value || 'alle');
+  $('#ex-xlsx').href = `/api/export/laeufe.xlsx?benchmark=${b}`; $('#ex-jsonl').href = `/api/export/laeufe.jsonl?benchmark=${b}`;
+}
+document.addEventListener('click', e => { const m = $('#export-menue'); if (m.open && !m.contains(e.target)) m.open = false; });
+$('#export-menue').addEventListener('click', e => { if (e.target.closest('a')) setTimeout(() => $('#export-menue').open = false, 0); });
+
+// ------------------------------------------------------------------ Laden
+async function laden() {
+  LAEUFE = await api('/api/laeufe');
+  const sel = $('#bench-wahl'), vorher = sel.dataset.wunsch || sel.value; delete sel.dataset.wunsch;
+  const opt = LAEUFE.benchmarks.map(b => el('option', { value: b.key },
+    `${b.benchmark_id ? `#${b.benchmark_id} ` : ''}${b.titel}${b.quelle !== LAEUFE.quelle ? ` (${b.quelle})` : ''} · ${b.laeufe} ${b.laeufe === 1 ? 'Lauf' : 'Läufe'}${b.status === 'laeuft' ? ' · läuft' : ''}`));
+  sel.replaceChildren(el('option', { value: 'alle' }, `Alle Läufe · ${LAEUFE.laeufe.length}`), ...opt);
+  const eigener = LAEUFE.benchmarks.find(b => b.quelle === LAEUFE.quelle) || LAEUFE.benchmarks[0];  // zuerst der neueste eigene
+  sel.value = [...sel.options].some(o => o.value === vorher) ? vorher : (eigener?.key || 'alle');
+  exportLinks();
+  DATEN = LAEUFE.laeufe.length ? await api('/api/benchmark/auswertung?id=' + encodeURIComponent(sel.value)) : null;
+  zeichnen();
+}
+$('#bench-wahl').onchange = async () => { laufSeite = 0; exportLinks(); DATEN = await api('/api/benchmark/auswertung?id=' + encodeURIComponent($('#bench-wahl').value)); zeichnen(); };
+$('#f-standort').onchange = e => { filterStandort = e.target.value; laufSeite = 0; zeichnen(); };
+$('#f-modus').onchange = e => { filterModus = e.target.value; laufSeite = 0; zeichnen(); };
+
+let letzterStand = null;
+async function fortschritt() {
+  const liste = await api('/api/benchmarks');
+  const laeuft = liste.find(b => b.status === 'laeuft');
+  $('#laufend').hidden = !laeuft; $('#starten').disabled = !!laeuft;
+  if (laeuft) {
+    $('#fortschritt').style.width = `${100 * laeuft.schritt / laeuft.schritte}%`;
+    $('#laufend-titel').textContent = `Benchmark #${laeuft.id} „${laeuft.titel}“ läuft`;
+    $('#laufend-text').textContent = `${laeuft.schritt} von ${laeuft.schritte} Durchläufen fertig und im Lauf-Log${laeuft.meldung ? ' · ' + laeuft.meldung : ''}`;
+  }
+  const stand = liste.map(b => `${b.id}:${b.schritt}:${b.status}`).join(',');
+  if (stand !== letzterStand) {
+    const erst = letzterStand === null; letzterStand = stand;
+    if (!erst) { if (laeuft && LAEUFE) $('#bench-wahl').dataset.wunsch = `${LAEUFE.quelle}:b${laeuft.id}`; await laden(); }
+  }
+}
+let breiteAlt = innerWidth;
+addEventListener('resize', () => { if (Math.abs(innerWidth - breiteAlt) > 40 && DATEN) { breiteAlt = innerWidth; zeichnen(); } });
+(async () => {
+  const h = location.hash.slice(1);
+  if (['rangliste', 'laeufe', 'faelle', 'methodik'].includes(h)) { aktiverReiter = h; $$('#reiter [role=tab]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.reiter === h))); }
+  try { ADMIN = !!(await api('/api/ich')).admin; } catch (e) {}
+  modelleLaden();
+  try { await laden(); if (!LAEUFE.laeufe.length) startKarte(true); } catch (e) { $('#leer').hidden = false; $('#leer').querySelector('p').textContent = e.message; }
+  try { await fortschritt(); } catch (e) {}
+  setInterval(() => fortschritt().catch(() => {}), 10000);
+})();
+</script>
+</body>
+</html>
