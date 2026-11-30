@@ -148,6 +148,8 @@ def pruefe_rechnung(rechnung_id: str, korrekturen: dict | None = None, akteur: s
     db.ausfuehren("UPDATE app.rechnung SET pruefung=%s WHERE id=%s", (db.json(ergebnis), rechnung_id))
     protokoll(rechnung_id, "regelpruefung", akteur, {"regelversion": ergebnis["regelversion"],
                                                      "befunde": [b["code"] for b in ergebnis["befunde"]],
+                                                     # Schwere je Code: Abgleich der Testfälle im Leitstand (Hinweise zählen nicht als Fehler)
+                                                     "schwere": {b["code"]: b["schwere"] for b in ergebnis["befunde"]},
                                                      "regelvorschlag": ergebnis["regelvorschlag"]["entscheidung"]})
     return ergebnis
 

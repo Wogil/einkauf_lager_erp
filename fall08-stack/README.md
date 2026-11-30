@@ -32,6 +32,7 @@ Nichts wird automatisch gebucht oder bezahlt.
 | `srw/` | Expert-Konfiguration „Rechnungsprüfer“ und Connector-Definition für den Prüfdienst |
 | `konfiguration/` | Grenzwerte und unternehmensspezifische Regeln je Unternehmen (`vosskamp.toml`), siehe „Grenzwerte und Konfiguration“ |
 | `scripts/replay_eml.py` | Spielt `.eml`-Dateien so ein, als kämen sie gerade an |
+| `testfaelle/` | Testfälle v2: Soll-Ergebnisse (`soll.csv`) und Erzeugung des Testfall-Postfachs, siehe „Testfälle v2 im Benchmark“ |
 
 Der Stack erwartet, dass er **im Szenario-Ordner** liegt (neben `companies/` und `world/`).
 Die Daten werden nur lesend eingebunden.
@@ -193,7 +194,37 @@ Das Dashboard rechnet aus dem Lauf-Log, immer gegen die aktuelle Musterlösung:
   Wiederholungen. Gewichte: `INDEX_GEWICHTE` in `leitstand/app.py`. Dazu Index gegen Kosten je 1.000 Rechnungen und
   gegen die Dauer, die fünf Teilwerte und alle Kennzahlen als Tabelle.
 - **Läufe:** jeder Lauf einzeln mit Status, Index, Treffer, Kosten und Dauer; „Details“ zeigt jede Rechnung.
-- **Testfälle:** Ergebnis je Testfall und Konfiguration (Heatmap).
+- **Testfälle:** Ergebnis je Testfall und Konfiguration (Heatmap) und der Soll-Abgleich der Testfälle v2 (unten).
+
+### Testfälle v2 im Benchmark
+
+Das Testpaket aus `docs/evaluation/testfaelle` (R01–R18, W1–W6, E1–E5, X1–X4, K1–K2) läuft als eigenes Postfach neben
+`rechnungseingang@`. Die festgelegten Ergebnisse stehen maschinenlesbar in **`testfaelle/soll.csv`**; jeder Durchlauf
+mit Testmails wird automatisch dagegen abgeglichen.
+
+```bash
+# einmalig bzw. nach Änderungen am Testpaket: Testfall-Postfach aus den Falldaten erzeugen (nicht im Git, wie companies/)
+FALL08_DATEN=.. python3 testfaelle/erzeuge_postfach.py      # → testfaelle/postfach/TF-*.eml (34 Mails)
+```
+
+- **Daten ohne Eingriff:** Die künstlichen Belege K01–K05 stecken in einer Kopie der Originalmail und tragen deren
+  Eingangsdatum. Der Prüfdienst vergleicht nur mit Rechnungen vor dem Eingangstag, das Original in WAVE/ArchivPlus
+  löst deshalb keine DUBLETTE aus – nichts muss aus `eingangsrechnung.csv` entfernt werden. Jede Testmail hat eine
+  eigene Message-ID (`…@testfall.example`) und den Kopf `X-Fall08-Testfall`. Scans (R09, R16, W2) kommen als Mail der
+  Poststelle; Mails von der eigenen Domain prüft der Prüfdienst nicht gegen die Domain des Lieferanten.
+- **Starten:** Leitstand → Durchlauf → Voreinstellung „Testfälle“, oder Benchmark → Mails „Testfälle“ bzw. „beides“.
+  Ohne Angabe nimmt der Benchmark weiter nur das Postfach `rechnungseingang@`.
+- **Abgleich je Testfall:** Entscheidung (bei „klären bzw. ablehnen“ beide zulässig), Weiche A/B/C vor dem Agenten,
+  Befundcodes (mindestens die erwarteten; weitere werden angezeigt), Freigabestufe, strittiger Betrag. Bestanden =
+  alle prüfbaren Punkte stimmen. Die Entscheidungen zählen außerdem wie die Musterlösung in Treffer und Fall08-Index.
+- **Anzeige:** Vergleich (Kennzahl „Testfälle bestanden“ und Tabelle Soll/Ist), Benchmark (Spalte in der Rangliste,
+  Reiter „Testfälle“, Lauf-Details), Lauf-Log (`bewertung.testfaelle`) und Excel-Blatt „Testfälle“.
+- **Konfigurationstests K1/K2:** Zeilen mit `bedingung` gelten nur in Läufen mit genau diesen Grenzwerten (Reiter
+  „Grenzwerte“ oder `.env`), Standardzeilen nur ohne abweichende Grenzwerte. Beispiel K1: Grenze Sachbearbeitung auf
+  5.000 € setzen, Durchlauf mit TF-E1 starten. Treffer und Fall08-Index rechnen immer mit den Standardwerten – Läufe mit
+  geänderten Grenzwerten nicht in einen Modellvergleich mischen.
+- **Pflege:** Soll-Werte nur in `testfaelle/soll.csv` ändern (im Leitstand nicht bearbeitbar); Unit-Tests:
+  `python3 -m unittest tests/test_testfaelle.py`.
 
 Kettentest ohne Schlüssel und Kosten: `docker compose --profile test up -d` startet `modell-attrappe`; das Modell
 `test/attrappe` bestätigt in B1 die Regelprüfung und schlägt in C1 immer „klären“ vor. Ein Benchmark mit der Attrappe

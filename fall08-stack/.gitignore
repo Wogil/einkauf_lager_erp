@@ -17,3 +17,5 @@ benchmark-laeufe/
 
 # Musterlösung der Evaluation (nicht öffentlich). Wird im Leitstand gepflegt und dort als CSV exportiert.
 leitstand/musterloesung.csv
+# Testfall-Postfach: aus den Falldaten erzeugt (testfaelle/erzeuge_postfach.py), wie companies/ nicht im Repo
+testfaelle/postfach/

@@ -113,9 +113,13 @@ def pruefe(extrakt: dict, vorgang: dict, pdf_extrakt: dict | None = None) -> dic
             if bank and bic and bic != bank["bic"]:
                 befunde.append(_befund("BANK_BLZ_WIDERSPRUCH", f"BLZ {blz} gehört zu {bank['bank']} ({bank['bic']}), Rechnung nennt BIC {bic}.", beleg))
 
-    # Absender-Domain der Mail
+    # Absender-Domain der Mail. Interne Weiterleitung (eigene Domain, z. B. Scan der Poststelle): Absender ist nicht der
+    # Lieferant, ein Vergleich mit dessen Domain sagt nichts – Reply-To und Bankänderungs-Mails werden weiter geprüft.
+    intern = bool(mail_domain) and mail_domain == str(config.EIGENE_DOMAIN).lower()
     if vorgang.get("quelle") == "email" and mail_domain:
-        if lief:
+        if intern:
+            pass
+        elif lief:
             v = sd.domain_vergleich(mail_domain, lief["domain"])
             if v == "imitat":
                 befunde.append(_befund("ABSENDER_DOMAIN_IMITAT",

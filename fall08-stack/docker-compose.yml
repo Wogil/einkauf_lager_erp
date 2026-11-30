@@ -173,8 +173,11 @@ services:
       # Lauf-Log des Modellvergleichs: jeder Durchlauf als Zeile in laeufe.jsonl, dazu laeufe.xlsx (Ordner benchmark-laeufe/)
       LAUF_LOG_DIR: /daten/laeufe
       LAUF_QUELLE: ${LAUF_QUELLE:-lokal}
+      # Testfälle v2: Postfach (testfaelle/postfach, erzeugt mit testfaelle/erzeuge_postfach.py) und Soll-Ergebnisse (soll.csv)
+      TESTFALL_DIR: /testfaelle
     volumes:
       - ${FALL08_DATEN}/companies/a_vosskamp/mail/eml/rechnungseingang@vosskamp-pumpen.example:/eml:ro
+      - ./testfaelle:/testfaelle:ro
       - ./db/migrations:/migrations:ro
       - ./benchmark-laeufe:/daten/laeufe
     ports:

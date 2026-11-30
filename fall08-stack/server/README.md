@@ -66,6 +66,12 @@ Grenzwerte ändern: im Leitstand, Reiter „Grenzwerte“ (nur Admins, gilt sofo
 Evaluationsläufe setzen; leer heißt jetzt „Wert aus der Datei“, B7 abschalten mit `AGENT_PRUEFUNG_AB_BRUTTO=aus`.
 Wirksame Werte: `dc exec pruefdienst python -c "from app import config; print(config.KONFIGURATION)"`.
 
+## Testfälle
+
+Das Testfall-Postfach (`testfaelle/postfach/`, Testfälle v2) ist nicht im Git. Vor dem Deploy lokal erzeugen, `deploy.sh`
+bringt es mit: `FALL08_DATEN=.. python3 testfaelle/erzeuge_postfach.py`. Der Leitstand meldet beim Start
+„Testfälle: 35 Soll-Zeilen, 34 Testmails“ (`dc logs leitstand`).
+
 ## KI-Modelle (LLM-Proxy)
 
 Alle Sprachmodelle laufen über den Dienst `llm-proxy` (LiteLLM). Er hat keinen Port nach außen; verwaltet wird er im

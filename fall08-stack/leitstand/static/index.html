@@ -194,6 +194,7 @@
         <div class="zeile" style="margin-top:10px">
           <button class="knopf zweit klein" data-alle="rechnung">Nur Rechnungsmails</button>
           <button class="knopf zweit klein" data-alle="alle">Alle</button>
+          <button class="knopf zweit klein" data-alle="testfall">Testfälle</button>
           <button class="knopf zweit klein" data-alle="keine">Keine</button>
         </div>
         <div class="mailliste"><table><thead><tr><th></th><th>Datum</th><th>Absender</th><th>Betreff</th><th>Anhänge</th></tr></thead><tbody id="mails"></tbody></table></div>
@@ -235,6 +236,17 @@
       <h2>Kennzahlen</h2>
       <p class="unter">Nach Evaluationskonzept, Abschnitt 4, gemessen an der Musterlösung. Grün = bester Wert der gewählten Durchläufe.</p>
       <div class="tabelle"><table class="kpi" id="kpi"></table></div>
+    </div>
+    <div class="karte" id="tf-karte" hidden>
+      <div class="zeile" style="justify-content:space-between">
+        <div>
+          <h2>Testfälle</h2>
+          <p class="unter">Festgelegte Ergebnisse aus <span class="mono">testfaelle/soll.csv</span> (Testpaket v2) gegen die gewählten Durchläufe:
+            Entscheidung, Weiche, Befundcodes, Freigabestufe und strittiger Betrag. <span id="tf-info"></span></p>
+        </div>
+        <label class="haken"><input type="checkbox" id="tf-nur-fehler"><span>Nur nicht bestandene</span></label>
+      </div>
+      <div class="tabelle"><table><thead id="tf-kopf"></thead><tbody id="tf"></tbody></table></div>
     </div>
     <div class="karte" id="muster-karte">
       <div class="zeile" style="justify-content:space-between">
@@ -374,13 +386,15 @@ function laufenderSchnitt(liste, {id, wert, zeitpunkt, schluessel = () => ''}) {
 const VOREINSTELLUNGEN = {
   demo:     {titel:'Demo', text:'4 Rechnungen: Weg A, Weg C ohne Agent, zweimal Weg B mit Agent', filter: m => m.demo},
   rechnung: {titel:'Alle Rechnungsmails', text:'', filter: m => m.art === 'rechnung'},
-  alle:     {titel:'Ganzes Postfach', text:'auch Mails ohne Rechnung (n8n sortiert sie aus)', filter: () => true},
+  alle:     {titel:'Ganzes Postfach', text:'auch Mails ohne Rechnung (n8n sortiert sie aus)', filter: m => m.art !== 'testfall'},
+  testfaelle: {titel:'Testfälle', text:'Testpaket v2 mit festgelegten Ergebnissen (R, W, E, X); Abgleich unter „Vergleich“', filter: m => m.art === 'testfall'},
   eigene:   {titel:'Eigene Auswahl', text:'unten einzelne Mails wählen', filter: null},
 };
 function auswahlZeichnen() {
   $('#auswahl').innerHTML = Object.entries(VOREINSTELLUNGEN).map(([k, v]) => {
     const n = v.filter ? MAILS.filter(v.filter).length : gewaehlt.size;
-    const text = k === 'rechnung' ? `${n} Mails mit Rechnung oder Bankänderung` : v.text;
+    const text = k === 'rechnung' ? `${n} Mails mit Rechnung oder Bankänderung` : k === 'testfaelle' && !n ? 'Testfall-Postfach leer: testfaelle/erzeuge_postfach.py ausführen' : v.text;
+    if (k === 'testfaelle' && !n) return '';
     return `<label><input type="radio" name="vor" value="${k}" ${voreinstellung === k ? 'checked' : ''}>
       <strong>${esc(v.titel)} · ${n}</strong><small>${esc(text)}</small></label>`;
   }).join('');
@@ -390,7 +404,7 @@ function mailsZeichnen() {
     <td><input type="checkbox" data-datei="${esc(m.datei)}" ${gewaehlt.has(m.datei) ? 'checked' : ''} aria-label="${esc(m.datei)}"></td>
     <td class="nowrap">${zeit(m.datum)}</td>
     <td>${esc(m.absender.replace(/<.*>/, '').trim() || m.absender)}</td>
-    <td>${esc(m.betreff)} ${m.demo ? `<span class="pill p-neutral">${esc(m.demo)}</span>` : ''}</td>
+    <td>${esc(m.betreff)} ${m.demo ? `<span class="pill p-neutral">${esc(m.demo)}</span>` : ''}${m.testfall ? `<span class="pill p-neutral" title="${esc(m.datei)}">Testfall ${esc(m.testfall)}</span>` : ''}</td>
     <td class="klein leise">${esc(m.anhaenge.join(', '))}</td></tr>`).join('');
 }
 function voreinstellen(k) {
@@ -411,7 +425,7 @@ $('#mails').addEventListener('change', e => {
 });
 document.querySelectorAll('[data-alle]').forEach(b => b.addEventListener('click', () => {
   const k = b.dataset.alle;
-  gewaehlt = new Set(k === 'keine' ? [] : MAILS.filter(m => k === 'alle' || m.art === 'rechnung').map(m => m.datei));
+  gewaehlt = new Set(k === 'keine' ? [] : MAILS.filter(m => k === 'testfall' ? m.art === 'testfall' : m.art !== 'testfall' && (k === 'alle' || m.art === 'rechnung')).map(m => m.datei));
   voreinstellung = 'eigene'; auswahlZeichnen(); mailsZeichnen();
 }));
 
@@ -643,7 +657,7 @@ async function vergleichLaden() {
       <input type="checkbox" value="${d.id}" ${wahlDL.includes(d.id) ? 'checked' : ''} ${d.rechnungen ? '' : 'disabled'}>
       <div style="flex:1"><div><b>#${d.id} ${esc(d.titel || '')}</b> ${d.pruefmodus ? `<span class="chip"><b>${esc(modusText(d.pruefmodus))}</b></span>` : ''}
         ${d.pruefmodus === 'regeln' ? '' : `<span class="chip"><b>${esc(d.modell || '–')}</b>${d.thinking ? ' · Denkmodus' : ''}</span>`}</div>
-        <div class="klein leise">${zeit(d.start)}${d.gestartet_von ? ' · ' + esc(d.gestartet_von) : ''} · ${d.mails} Mails · ${d.rechnungen} Rechnungen gesichert · ${d.mit_muster} mit Musterlösung${d.status === 'abgebrochen' ? ' · abgebrochen' : ''}</div>
+        <div class="klein leise">${zeit(d.start)}${d.gestartet_von ? ' · ' + esc(d.gestartet_von) : ''} · ${d.mails} Mails${d.testmails ? ` (davon ${d.testmails} Testfälle)` : ''} · ${d.rechnungen} Rechnungen gesichert · ${d.mit_muster} mit Musterlösung${d.status === 'abgebrochen' ? ' · abgebrochen' : ''}</div>
         ${d.notiz ? `<div class="klein">${esc(d.notiz)}</div>` : ''}</div>
       <button class="knopf zweit klein" data-notiz="${d.id}" type="button">Notiz</button></label>`).join('')
     : '<div class="leer">Noch keine Durchläufe. Im Tab „Durchlauf“ einen starten.</div>';
@@ -673,8 +687,14 @@ async function vergleich() {
   kpiZeichnen(); vergleichZeichnen();
 }
 
+const TF_PUNKTE = [['entscheidung', '· Entscheidung', 'Vorschlag = Soll (bei „klären bzw. ablehnen“ beide zulässig)'],
+  ['weiche', '· Weiche A/B/C', 'Weg der Regelprüfung vor dem Agenten'],
+  ['befunde', '· Befundcodes', 'alle erwarteten Codes gemeldet (mindestens enthalten; weitere Warnungen werden nur angezeigt)'],
+  ['freigabe', '· Freigabestufe', 'Sachbearbeitung / Abteilungsleitung / Geschäftsführung'],
+  ['betrag', '· Betrag', 'strittiger Betrag in einem Befund oder Einwand']];
 function kpiZeichnen() {
   const D = VG.durchlaeufe;
+  D.forEach(d => { d.kennzahlen.tf = d.testfaelle; });
   $('#kpi-karte').hidden = !D.length;
   if (!D.length) return;
   // [Titel, Wert-Funktion (Zahl für Vergleich), Anzeige, Richtung: 1 höher besser, -1 niedriger besser, 0 neutral]
@@ -690,6 +710,10 @@ function kpiZeichnen() {
     ['Zu mild', k => k.zu_mild.wert, k => anteil(k.zu_mild), -1, 'milder als Soll'],
     ['Klärquote', k => k.klaerquote.wert, k => anteil(k.klaerquote), 0, 'Anteil „klären“ an allen Rechnungen'],
     ['Strittiger Betrag getroffen', k => k.betrag_getroffen.wert, k => anteil(k.betrag_getroffen), 1, 'Betrag der Musterlösung (K8/K9) in Befunden oder Einwänden des Agenten'],
+    ['Testfälle (testfaelle/soll.csv)'],
+    ['Testfälle bestanden', k => k.tf ? k.tf.quote : null, k => k.tf ? anteil({wert: k.tf.quote, z: k.tf.bestanden, n: k.tf.gewertet}) : '–', 1, 'alle prüfbaren Punkte stimmen; „fehlt“ zählt als nicht bestanden'],
+    ...TF_PUNKTE.map(([p, t, h]) => [t, k => k.tf && k.tf.punkte[p].n ? k.tf.punkte[p].z / k.tf.punkte[p].n : null,
+      k => k.tf && k.tf.punkte[p].n ? anteil({wert: k.tf.punkte[p].z / k.tf.punkte[p].n, ...k.tf.punkte[p]}) : '–', 1, h]),
     ['Agent'],
     ['Rechnungen ohne Agent', k => k.ohne_agent.wert, k => anteil(k.ohne_agent), 0, 'Weg A und C'],
     ['Agent-Läufe', k => k.agent_laeufe, k => zahl(k.agent_laeufe), 0],
@@ -716,24 +740,63 @@ function kpiZeichnen() {
   html += `<tr class="gruppe"><td colspan="${D.length + 1}">Konfusionsmatrix (Zeile = Soll, Spalte = Vorschlag)</td></tr><tr><td></td>${D.map(d => `<td><table class="matrix"><tr><th></th>${ST.map(x => `<th>${TEXT[x].slice(0, 4)}.</th>`).join('')}</tr>
     ${ST.map(soll => `<tr><th>${TEXT[soll].slice(0, 4)}.</th>${ST.map(ist => { const n = d.kennzahlen.matrix[soll][ist]; return `<td class="${n && soll === ist ? 'best' : n ? 'schlecht' : 'leise'}">${n}</td>`; }).join('')}</tr>`).join('')}</table></td>`).join('')}</tr>`;
   $('#kpi').innerHTML = html + '</tbody>';
+  tfZeichnen();
 }
+
+// Testfälle: Soll aus testfaelle/soll.csv gegen jeden gewählten Durchlauf
+const TF_STATUS = {bestanden: ['ist-ok', '✓ bestanden'], nicht_bestanden: ['ist-falsch', '✗ nicht bestanden'], fehlt: ['ist-falsch', 'kein Ergebnis']};
+function tfZeichnen() {
+  const D = VG.durchlaeufe.filter(d => d.testfaelle);
+  $('#tf-karte').hidden = !D.length;
+  if (!D.length) return;
+  const faelle = new Map();
+  D.forEach(d => Object.entries(d.testfaelle.je_testfall).forEach(([k, t]) => { if (!faelle.has(k)) faelle.set(k, t); }));
+  $('#tf-info').textContent = D.map(d => `#${d.durchlauf.id}: ${d.testfaelle.bestanden}/${d.testfaelle.gewertet} bestanden`).join(' · ');
+  $('#tf-kopf').innerHTML = `<tr><th>Testfall</th><th>Soll</th>${D.map(d => `<th>#${d.durchlauf.id} · ${esc(modusText(d.durchlauf.pruefmodus).split(' · ')[0])}${d.durchlauf.pruefmodus === 'regeln' ? '' : ' · ' + esc(d.durchlauf.modell || '–')}</th>`).join('')}</tr>`;
+  const nurFehler = $('#tf-nur-fehler').checked;
+  $('#tf').innerHTML = [...faelle.entries()].map(([k, t]) => {
+    const zellen = D.map(d => {
+      const j = d.testfaelle.je_testfall[k];
+      if (!j) return '<td class="ist-fehlt"><span class="leise klein">nicht im Durchlauf</span></td>';
+      const l = j.laeufe[0], [cls, text] = TF_STATUS[l.status] || ['ist-fehlt', l.status];
+      const p = l.punkte || {}, i = l.ist || {};
+      const zeile = (name, ok, wert) => ok == null ? '' : `<div class="klein">${ok ? '✓' : '✗'} ${name}${wert ? ': ' + wert : ''}</div>`;
+      return `<td class="${cls}"><b>${text}</b>
+        ${zeile('Entscheidung', p.entscheidung, i.entscheidung ? esc(TEXT[i.entscheidung] || i.entscheidung) : '')}
+        ${zeile('Weiche', p.weiche, esc(i.weiche || ''))}
+        ${zeile('Befunde', p.befunde, [l.fehlen?.length ? 'fehlt ' + esc(l.fehlen.join(', ')) : '', l.zusaetzlich?.length ? 'zusätzlich ' + esc(l.zusaetzlich.join(', ')) : ''].filter(Boolean).join(' · '))}
+        ${zeile('Freigabe', p.freigabe, esc(i.freigabe || ''))}
+        ${zeile('Betrag', p.betrag, '')}</td>`;
+    });
+    if (nurFehler && D.every(d => !d.testfaelle.je_testfall[k] || d.testfaelle.je_testfall[k].laeufe[0].status === 'bestanden')) return '';
+    const s = t.soll;
+    return `<tr><td><b>${esc(t.testfall)}</b><div class="klein">${esc(t.pruefziel || '')}</div><div class="klein leise mono">${esc(t.mail_datei)}</div>
+        ${t.bedingung ? `<div class="klein">${pill('neutral', 'Grenzwerte')} ${esc(Object.entries(t.bedingung).map(([a, b]) => a + '=' + b).join(', '))}</div>` : ''}</td>
+      <td>${s.entscheidung === 'keine_rechnung' ? '<span class="klein">keine Rechnung</span>' : pill(s.entscheidung) + (s.auch ? ' / ' + pill(s.auch) : '')}
+        <div class="klein leise">${[s.weiche ? 'Weiche ' + s.weiche : '', s.befunde.length ? esc(s.befunde.join(', ')) : (s.entscheidung === 'keine_rechnung' ? '' : 'keine Befunde'),
+          s.freigabe ? esc(s.freigabe) : '', s.betrag != null ? euro(s.betrag) : ''].filter(Boolean).join(' · ')}</div></td>${zellen.join('')}</tr>`;
+  }).join('') || `<tr><td colspan="${D.length + 2}" class="leer">Alle Testfälle bestanden.</td></tr>`;
+}
+$('#tf-nur-fehler').addEventListener('change', tfZeichnen);
 
 function vergleichZeichnen() {
   const D = VG.durchlaeufe, kat = $('#filter-kat').value, nurAbw = $('#nur-abw').checked;
-  const schluessel = (a, b) => a + '|' + b;
-  const ist = D.map(d => new Map(d.ergebnisse.map(e => [schluessel(e.mail_datei, e.rechnungsnr), e])));
+  const schluessel = (a, b) => a + '|' + b, norm = r => String(r || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const sollKey = e => { const m = VG.muster.find(x => x.mail_datei === e.mail_datei && (x.rechnungsnr === e.rechnungsnr || (norm(x.rechnungsnr) && norm(x.rechnungsnr) === norm(e.rechnungsnr))));
+    return m ? schluessel(m.mail_datei, m.rechnungsnr) : schluessel(e.mail_datei, e.rechnungsnr); };
+  const ist = D.map(d => new Map(d.ergebnisse.map(e => [sollKey(e), e])));
   const zeilen = [...VG.muster];
   const bekannt = new Set(zeilen.map(m => schluessel(m.mail_datei, m.rechnungsnr)));
-  D.forEach(d => d.ergebnisse.forEach(e => { const k = schluessel(e.mail_datei, e.rechnungsnr); if (!bekannt.has(k)) { bekannt.add(k); zeilen.push({mail_datei: e.mail_datei, rechnungsnr: e.rechnungsnr, lieferant: e.lieferant, ohne: true}); } }));
-  const entwurf = VG.muster.filter(m => !m.geprueft_von).length;
-  $('#muster-info').textContent = `${VG.muster.length} Rechnungen · ${VG.muster.length - entwurf} bestätigt · ${entwurf} Entwurf (noch nicht geprüft). „Bearbeiten“ ändert die Soll-Werte; „Geprüft von“ ausfüllen bestätigt sie.`;
+  D.forEach(d => d.ergebnisse.forEach(e => { const k = sollKey(e); if (!bekannt.has(k)) { bekannt.add(k); zeilen.push({mail_datei: e.mail_datei, rechnungsnr: e.rechnungsnr, lieferant: e.lieferant, ohne: true}); } }));
+  const entwurf = VG.muster.filter(m => !m.geprueft_von).length, ntf = VG.muster.filter(m => m.testfall).length;
+  $('#muster-info').textContent = `${VG.muster.length} Rechnungen${ntf ? ` (davon ${ntf} Testfälle)` : ''} · ${VG.muster.length - entwurf} bestätigt · ${entwurf} Entwurf (noch nicht geprüft). „Bearbeiten“ ändert die Soll-Werte; „Geprüft von“ ausfüllen bestätigt sie. Testfälle werden in testfaelle/soll.csv gepflegt.`;
   $('#vg-kopf').innerHTML = `<tr><th>Rechnung</th><th>Soll</th>${D.map(d => `<th>#${d.durchlauf.id} · ${esc(modusText(d.durchlauf.pruefmodus).split(' · ')[0])}${d.durchlauf.pruefmodus === 'regeln' ? '' : ' · ' + esc(d.durchlauf.modell || '–') + (d.durchlauf.thinking ? ' · DM' : '')}</th>`).join('')}</tr>`;
   const html = zeilen.filter(m => !kat || m.kategorie === kat).map(m => {
     const k = schluessel(m.mail_datei, m.rechnungsnr);
     const zellen = ist.map((I, i) => {
       const e = I.get(k);
       if (!e) return `<td class="ist-fehlt"><span class="leise klein">nicht im Durchlauf</span></td>`;
-      const ok = !m.ohne && e.entscheidung === m.ergebnis_soll;
+      const ok = !m.ohne && (e.entscheidung === m.ergebnis_soll || (m.ergebnis_auch && e.entscheidung === m.ergebnis_auch));
       const cls = m.ohne ? 'ist-fehlt' : ok ? 'ist-ok' : 'ist-falsch';
       const abw = (e.abweichungen || []).map(a => `<div class="klein" title="${esc(a.text)}">${pill(a.art === 'einwand' ? 'klaeren' : 'neutral', a.art)} ${a.betrag != null ? euro(a.betrag) : esc((a.text || '').slice(0, 50))}</div>`).join('');
       return `<td class="${cls}">${e.entscheidung ? pill(e.entscheidung) : pill('laeuft', 'ohne Vorschlag')} ${m.ohne ? '' : ok ? '✓' : '✗'}
@@ -741,12 +804,12 @@ function vergleichZeichnen() {
         ${e.lauf_id ? `<div class="klein"><a href="#ki/${e.lauf_id}">Agent</a> ${e.urteil ? pill(e.urteil) : ''} ${e.agent_dauer_s != null ? '<span class="leise">' + zahl(e.agent_dauer_s, 1) + ' s</span>' : ''}</div>` : ''}
         ${e.agent_fehler ? `<div class="klein">${pill('fehler', 'Agent-Fehler')}</div>` : ''}${abw}</td>`;
     });
-    const abweichend = ist.some(I => { const e = I.get(k); return e && !m.ohne && e.entscheidung !== m.ergebnis_soll; });
+    const abweichend = ist.some(I => { const e = I.get(k); return e && !m.ohne && e.entscheidung !== m.ergebnis_soll && e.entscheidung !== m.ergebnis_auch; });
     if (nurAbw && !abweichend) return '';
-    const soll = m.ohne ? `<span class="leise klein">keine Musterlösung</span>` : `${pill(m.ergebnis_soll)}${m.betrag_soll != null ? ' <span class="klein">' + euro(m.betrag_soll) + '</span>' : ''}
+    const soll = m.ohne ? `<span class="leise klein">keine Musterlösung</span>` : `${pill(m.ergebnis_soll)}${m.ergebnis_auch ? ' / ' + pill(m.ergebnis_auch) : ''}${m.betrag_soll != null ? ' <span class="klein">' + euro(m.betrag_soll) + '</span>' : ''}
         <div class="klein" style="max-width:340px;margin-top:4px">${esc(m.grund_soll || '')}</div>
         <div class="klein leise">${m.sicherheit ? 'Sicherheit ' + esc(m.sicherheit) + ' · ' : ''}${m.geprueft_von ? 'geprüft: ' + esc(m.geprueft_von) : '<span style="color:var(--gelb)">Entwurf</span>'}${m.quelle ? ' · ' + esc(m.quelle) : ''}</div>
-        <button class="knopf zweit klein" style="margin-top:6px" data-edit="${esc(k)}">Bearbeiten</button>`;
+        ${m.testfall ? `<div class="klein leise" style="margin-top:6px">Testfall ${esc(m.testfall)} · Soll in testfaelle/soll.csv</div>` : `<button class="knopf zweit klein" style="margin-top:6px" data-edit="${esc(k)}">Bearbeiten</button>`}`;
     const zeile = `<tr><td><b>${esc(m.rechnungsnr)}</b><div class="klein leise">${esc(m.lieferant || '')}</div>
         <div class="klein leise">${esc((m.mail_datei || '').slice(0, 10))}${m.kategorie ? ` · <span title="${esc(KATEGORIEN[m.kategorie] || '')}">${esc(m.kategorie)} ${esc(KATEGORIEN[m.kategorie] || '')}</span>` : ''}</div></td>
       <td>${soll}</td>${zellen.join('')}</tr>`;

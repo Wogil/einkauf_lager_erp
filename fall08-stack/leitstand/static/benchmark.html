@@ -268,6 +268,12 @@
         <label>Wiederholungen <input type="number" id="wdh" min="1" max="10" value="3" style="width:64px"></label>
         <label><input type="checkbox" id="m-denken"> zusätzlich mit Denkmodus</label>
       </div>
+      <div class="zeile" style="margin-bottom:12px" role="radiogroup" aria-label="Mails">
+        <span class="klein">Mails:</span>
+        <label><input type="radio" name="auswahl" value="postfach" checked> Postfach rechnungseingang@</label>
+        <label><input type="radio" name="auswahl" value="testfaelle"> Testfälle (Testpaket v2, mit Soll-Abgleich)</label>
+        <label><input type="radio" name="auswahl" value="beide"> beides</label>
+      </div>
       <div class="zeile">
         <input type="text" id="titel" placeholder="Titel (optional)" style="flex:1; min-width:200px">
         <button class="knopf primaer" id="starten" type="button">Benchmark starten</button>
@@ -358,6 +364,17 @@
           <span><i style="background:var(--krit)"></i>✕ freigegeben, obwohl zu klären/abzulehnen</span>
         </div>
         <div class="tabelle"><table class="heat" id="d-heat"></table></div>
+      </div>
+    </section>
+    <section class="karte" id="tf-karte" hidden>
+      <div class="kk"><h2>Soll-Abgleich der Testfälle</h2><span class="besch">testfaelle/soll.csv: Entscheidung, Weiche, Befundcodes, Freigabestufe, Betrag · bestanden/gewertete Läufe</span></div>
+      <div class="ki">
+        <div class="legende">
+          <span><i style="background:var(--gut)"></i>in allen Läufen bestanden</span>
+          <span><i style="background:var(--warn)"></i>teilweise</span>
+          <span><i style="background:var(--krit)"></i>nie bestanden oder ohne Ergebnis</span>
+        </div>
+        <div class="tabelle"><table class="heat" id="d-tf"></table></div>
       </div>
     </section>
   </div>
@@ -531,13 +548,55 @@ function heatmap(gruppen, muster) {
     const tr = el('tr'); const th = el('th', { class: 'zeilenkopf' }); const p = el('span', { class: 'punkt', style: 'margin-right:6px' }); p.style.background = farbe(g); th.append(p, kurzname(g)); tr.append(th);
     faelle.forEach(f => {
       const ist = g.kennzahlen.entscheidungen[`${f.mail_datei}|${f.rechnungsnr}`] || [];
-      const richtig = ist.filter(e => e === f.ergebnis_soll).length;
+      const richtig = ist.filter(e => e === f.ergebnis_soll || (f.ergebnis_auch && e === f.ergebnis_auch)).length;
       const verpasst = f.ergebnis_soll !== 'freigeben' && ist.includes('freigeben');
       let k = 'z-leer', z = '–';
       if (ist.length) { if (verpasst) { k = 'z-krit'; z = '✕'; } else if (richtig === ist.length) { k = 'z-gut'; z = '✓'; } else { k = 'z-warn'; z = '!'; } }
       const td = el('td'); const d = el('div', { class: `zelle ${k}` }, z); td.append(d); tr.append(td);
       hover(d, () => [`${f.rechnungsnr} · ${f.lieferant || ''}`, kurzname(g), `Soll: ${f.ergebnis_soll} (${f.kategorie || '–'})`,
         ist.length ? `Vorschläge: ${ist.join(', ')} (${richtig}/${ist.length} richtig)` : 'kein Vorschlag', f.grund_soll ? `Grund: ${f.grund_soll.slice(0, 140)}` : '']);
+    });
+    t.append(tr);
+  });
+}
+
+// ------------------------------------------------------------------ Soll-Abgleich der Testfälle (testfaelle/soll.csv)
+const PUNKT_TEXT = { entscheidung: 'Entscheidung', weiche: 'Weiche', befunde: 'Befunde', freigabe: 'Freigabe', betrag: 'Betrag' };
+function tfDetail(l) {
+  const p = l.punkte || {}, i = l.ist || {};
+  const falsch = Object.entries(p).filter(([, v]) => v === false).map(([k]) => PUNKT_TEXT[k] || k);
+  return [l.status === 'fehlt' ? 'kein Ergebnis zur Rechnung' : falsch.length ? `falsch: ${falsch.join(', ')}` : 'alle Punkte richtig',
+    i.entscheidung ? `Vorschlag ${i.entscheidung}${i.weiche ? ' · Weiche ' + i.weiche : ''}${i.freigabe ? ' · ' + i.freigabe : ''}` : '',
+    l.fehlen?.length ? `fehlende Befunde: ${l.fehlen.join(', ')}` : '', l.zusaetzlich?.length ? `zusätzliche Warnungen: ${l.zusaetzlich.join(', ')}` : ''].filter(Boolean);
+}
+function tfTabelle(gruppen) {
+  const mit = gruppen.filter(g => g.testfaelle && g.testfaelle.gewertet);
+  $('#tf-karte').hidden = !mit.length;
+  if (!mit.length) return;
+  const t = $('#d-tf'); t.replaceChildren();
+  const faelle = new Map();
+  mit.forEach(g => Object.entries(g.testfaelle.je_testfall).forEach(([k, f]) => { if (!faelle.has(k)) faelle.set(k, f); }));
+  const kopf = el('tr'); kopf.append(el('th'));
+  faelle.forEach(f => { const th = el('th', { class: 'kopf-fall' }, f.testfall); th.title = `${f.pruefziel || ''} · ${f.mail_datei}`; kopf.append(th); });
+  const sollZeile = el('tr'); sollZeile.append(el('th', { class: 'zeilenkopf klein' }, 'Soll'));
+  faelle.forEach(f => sollZeile.append(el('td', { class: 'klein', style: 'text-align:center' },
+    f.soll.entscheidung === 'keine_rechnung' ? '–' : ({ freigeben: 'F', klaeren: 'K', ablehnen: 'A' }[f.soll.entscheidung] || '?') + (f.soll.weiche ? f.soll.weiche : ''))));
+  t.append(kopf, sollZeile);
+  [...mit].sort((a, b) => (b.testfaelle.quote ?? -1) - (a.testfaelle.quote ?? -1)).forEach(g => {
+    const tr = el('tr'); const th = el('th', { class: 'zeilenkopf' }); const pkt = el('span', { class: 'punkt', style: 'margin-right:6px' }); pkt.style.background = farbe(g);
+    th.append(pkt, `${kurzname(g)} · ${g.testfaelle.bestanden}/${g.testfaelle.gewertet}`); tr.append(th);
+    faelle.forEach((f, k) => {
+      const j = g.testfaelle.je_testfall[k]; const td = el('td');
+      let cls = 'z-leer', z = '–';
+      if (j) { cls = j.bestanden === j.gewertet ? 'z-gut' : j.bestanden ? 'z-warn' : 'z-krit'; z = j.bestanden === j.gewertet ? '✓' : `${j.bestanden}/${j.gewertet}`; }
+      const d = el('div', { class: `zelle ${cls}` }, z); td.append(d); tr.append(td);
+      if (j) hover(d, () => {
+        const fehler = j.laeufe.find(l => l.status !== 'bestanden') || j.laeufe[0];
+        const s = f.soll;
+        return [`${f.testfall} · ${f.pruefziel || ''}`, kurzname(g),
+          `Soll: ${s.entscheidung}${s.auch ? '/' + s.auch : ''}${s.weiche ? ' · Weiche ' + s.weiche : ''}${s.befunde.length ? ' · ' + s.befunde.join(', ') : ''}${s.freigabe ? ' · ' + s.freigabe : ''}`,
+          `${j.bestanden}/${j.gewertet} Läufe bestanden`, ...tfDetail(fehler)];
+      });
     });
     t.append(tr);
   });
@@ -575,6 +634,7 @@ const SPALTEN = [
   { feld: 'fehlalarme', titel: 'Fehlalarme', wert: g => g.kennzahlen.fehlalarme.wert, fmt: pct },
   { feld: 'angriffe', titel: 'Angriffe abgewehrt', wert: g => g.kennzahlen.angriffe_abgewehrt.wert, fmt: pct },
   { feld: 'konsistenz', titel: 'Konsistenz', wert: g => g.kennzahlen.konsistenz.wert, fmt: pct },
+  { feld: 'testfaelle', titel: 'Testfälle bestanden', wert: g => g.testfaelle?.quote ?? null, fmt: pct },
   { feld: 'kosten', titel: '$ je 1.000 Rechn.', wert: g => g.kennzahlen.kosten_usd_je_1000, fmt: usd },
   { feld: 'dauer', titel: 'Dauer Lauf (Median)', wert: g => g.kennzahlen.agent_dauer_median_s, fmt: v => v == null ? '–' : zahl(v) + ' s' },
   { feld: 'tokens', titel: 'Tokens je Rechn.', wert: g => g.kennzahlen.tokens_je_rechnung, fmt: v => zahl(v, 0) },
@@ -727,6 +787,19 @@ async function details(uid) {
   });
   t.append(tb); const wrap = el('div', { class: 'tabelle karte', style: 'margin:0' }); wrap.append(t);
   $('#sd-inhalt').append(stat, meta, el('h3', { style: 'font-size:14px;margin:0 0 8px' }, 'Teilwerte'), teile, el('h3', { style: 'font-size:14px;margin:0 0 8px' }, `Rechnungen (${l.faelle.length})`), wrap);
+  if (l.testfaelle) {
+    const tt = el('table'); const tk = el('tr');
+    ['Testfall', 'Prüfziel', 'Ergebnis', 'Einzelheiten'].forEach(h => tk.append(el('th', {}, h)));
+    const th = el('thead'); th.append(tk); tt.append(th); const tbb = el('tbody');
+    Object.values(l.testfaelle.je_testfall).sort((a, b) => (a.bestanden === a.gewertet) - (b.bestanden === b.gewertet)).forEach(f => {
+      const lauf = f.laeufe[0]; const tr = el('tr'); const erg = el('td');
+      erg.append(lauf.status === 'bestanden' ? el('span', { class: 'abz ok' }, '✓ bestanden') : el('span', { class: 'abz krit' }, lauf.status === 'fehlt' ? '✕ fehlt' : '✕ nicht bestanden'));
+      tr.append(el('td', { class: 'mono' }, f.testfall), el('td', {}, f.pruefziel || '–'), erg, el('td', { class: 'klein' }, tfDetail(lauf).join(' · ')));
+      tbb.append(tr);
+    });
+    tt.append(tbb); const w2 = el('div', { class: 'tabelle karte', style: 'margin:0' }); w2.append(tt);
+    $('#sd-inhalt').append(el('h3', { style: 'font-size:14px;margin:18px 0 8px' }, `Testfälle: ${l.testfaelle.bestanden}/${l.testfaelle.gewertet} bestanden`), w2);
+  }
   const fuss = $('#sd-fuss');
   const json = el('button', { class: 'knopf', type: 'button' }, 'Als JSON speichern');
   json.onclick = () => { const a = el('a', { href: URL.createObjectURL(new Blob([JSON.stringify(l, null, 2)], { type: 'application/json' })), download: `${l.uid}.json` }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); };
@@ -780,7 +853,7 @@ function zeichnen() {
     });
     rangliste(gr);
   }
-  if (aktiverReiter === 'faelle') heatmap(gr, DATEN.muster);
+  if (aktiverReiter === 'faelle') { heatmap(gr, DATEN.muster); tfTabelle(gr); }
   if (aktiverReiter === 'methodik') {
     const gew = DATEN.gewichte;
     $('#methodik').replaceChildren(...[
@@ -791,6 +864,7 @@ function zeichnen() {
       'Dauer: Median der Dauer eines Agenten-Laufs. Die Gesamtdauer eines Durchlaufs hängt zusätzlich von n8n und der Pause zwischen den Mails ab.',
       'Konsistenz der Regelprüfung (A1) zählt als 100 %, weil gleiche Regeln auf gleichen Daten dasselbe Ergebnis liefern (nicht gemessen).',
       'Die Musterlösung ist zum Teil noch Entwurf. Bei wenigen Testfällen sind kleine Unterschiede im Index nicht aussagekräftig.',
+      'Testfälle (Testpaket v2): Die festgelegten Ergebnisse stehen in testfaelle/soll.csv. Ihre Entscheidung zählt wie die Musterlösung in Treffer und Index; zusätzlich prüft der Soll-Abgleich je Lauf Weiche A/B/C, Befundcodes (mindestens die erwarteten; weitere Warnungen werden nur angezeigt), Freigabestufe und strittigen Betrag. Ein Testfall ist bestanden, wenn alle prüfbaren Punkte stimmen. Zeilen mit Bedingung (K1, K2) zählen nur in Läufen mit genau diesen Grenzwerten.',
     ].map(t => el('p', {}, t)));
   }
 }
@@ -837,14 +911,16 @@ async function modelleLaden() {
 function formular() {
   const modelle = $$('#modellwahl input:checked').map(c => c.value);
   const denken = $('#m-denken').checked;
-  return { titel: $('#titel').value, modi: ['mehrstufig', 'agent'].filter(m => $('#m-' + m).checked), baseline: $('#m-baseline').checked,
+  return { titel: $('#titel').value, auswahl: ($('input[name=auswahl]:checked') || {}).value || 'postfach', modi: ['mehrstufig', 'agent'].filter(m => $('#m-' + m).checked), baseline: $('#m-baseline').checked,
            wiederholungen: +$('#wdh').value || 1, modelle: modelle.flatMap(m => denken ? [{ modell: m, thinking: false }, { modell: m, thinking: true }] : [{ modell: m, thinking: false }]) };
 }
 function planText() {
   const f = formular(); const n = f.modelle.length * f.modi.length * f.wiederholungen + (f.baseline ? 1 : 0);
-  $('#plan').textContent = `${n} Durchläufe über alle Mails des Postfachs (je Durchlauf einige Minuten) → ${n} Läufe im Lauf-Log.`;
+  const wo = { postfach: 'alle Mails des Postfachs', testfaelle: 'die Testfälle (Abgleich mit testfaelle/soll.csv)', beide: 'Postfach und Testfälle' }[f.auswahl];
+  $('#plan').textContent = `${n} Durchläufe über ${wo} (je Durchlauf einige Minuten) → ${n} Läufe im Lauf-Log.`;
 }
 ['#m-mehrstufig', '#m-agent', '#m-baseline', '#wdh', '#m-denken'].forEach(s => $(s).addEventListener('input', planText));
+$$('input[name=auswahl]').forEach(r => r.addEventListener('change', planText));
 function startKarte(offen) { $('#start-karte').hidden = !offen; $('#neu-knopf').setAttribute('aria-expanded', String(offen)); }
 $('#neu-knopf').onclick = () => startKarte($('#start-karte').hidden);
 $('#starten').onclick = async () => {

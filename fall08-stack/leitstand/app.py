@@ -39,6 +39,8 @@ from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 from psycopg_pool import ConnectionPool
 
+import testfaelle as tf
+
 DATABASE_URL = os.environ["DATABASE_URL"]
 N8N_INTERN = os.environ.get("N8N_INTERN", "http://n8n:5678")
 MAILPIT_INTERN = os.environ.get("MAILPIT_INTERN", "http://mailpit:8025")
@@ -46,6 +48,12 @@ MAILPIT_INTERN = os.environ.get("MAILPIT_INTERN", "http://mailpit:8025")
 PRUEFDIENST_INTERN = os.environ.get("PRUEFDIENST_INTERN", "http://pruefdienst:8000").rstrip("/")
 PRUEFDIENST_TOKEN = os.environ.get("PRUEFDIENST_TOKEN", "")
 EML_DIR = Path(os.environ.get("EML_DIR", "/eml/INBOX"))
+# Testfälle v2 (testfaelle/ im Stack): Postfach mit einer Mail je Testfall (erzeugt mit testfaelle/erzeuge_postfach.py,
+# nicht im Repo) und die festgelegten Ergebnisse soll.csv. Fehlt der Ordner, gibt es keine Testfälle.
+TESTFALL_DIR = Path(os.environ.get("TESTFALL_DIR", "/testfaelle"))
+TESTFALL_POSTFACH = TESTFALL_DIR / "postfach"
+TESTFALL_SOLL = TESTFALL_DIR / "soll.csv"
+TESTFALL_KOPF = "X-Fall08-Testfall"  # Testfall-IDs der Mail, z. B. „W4,E5“
 LINKS = {
     "n8n": os.environ.get("N8N_PUBLIC_URL", "http://localhost:5678").rstrip("/"),
     "mailpit": os.environ.get("MAILPIT_PUBLIC_URL", "http://localhost:8025").rstrip("/"),
@@ -433,11 +441,17 @@ def _kopf(m, feld: str) -> str:
 _mails_cache: list[dict] | None = None
 
 
+_mail_pfade: dict[str, Path] = {}
+
+
 def mails() -> list[dict]:
+    """Postfach rechnungseingang@ (INBOX) und das Testfall-Postfach (art „testfall“, Dateien TF-…)."""
     global _mails_cache
     if _mails_cache is None:
         out = []
-        for f in sorted(EML_DIR.glob("*.eml")):
+        quellen = [(f, False) for f in sorted(EML_DIR.glob("*.eml"))]
+        quellen += [(f, True) for f in sorted(TESTFALL_POSTFACH.glob("TF-*.eml"))] if TESTFALL_POSTFACH.is_dir() else []
+        for f, testfall in quellen:
             with open(f, "rb") as fh:
                 m = email.message_from_binary_file(fh)
             try:
@@ -445,12 +459,20 @@ def mails() -> list[dict]:
             except Exception:
                 datum = None
             anh = [p.get_filename() for p in m.walk() if p.get_filename()]
+            _mail_pfade[f.name] = f
             out.append({"datei": f.name, "message_id": (m["Message-ID"] or "").strip(),
                         "datum": datum.isoformat() if datum else None, "zeit": datum.timestamp() if datum else 0,
                         "absender": _kopf(m, "From"), "betreff": _kopf(m, "Subject"), "anhaenge": anh,
-                        "art": "rechnung" if "-ER-" in f.name else "mail", "demo": DEMO.get(f.name)})
+                        "art": "testfall" if testfall else ("rechnung" if "-ER-" in f.name else "mail"), "demo": DEMO.get(f.name),
+                        "testfall": (m[TESTFALL_KOPF] or "").strip() or None if testfall else None})
         _mails_cache = sorted(out, key=lambda x: x["zeit"])
     return _mails_cache
+
+
+def mail_pfad(name: str) -> Path:
+    if not _mail_pfade:
+        mails()
+    return _mail_pfade.get(name) or EML_DIR / name
 
 
 def agent_einstellung() -> dict:
@@ -581,6 +603,14 @@ def api_mails():
     return mails()
 
 
+@app.get("/api/testfaelle")
+def api_testfaelle():
+    """Festgelegte Ergebnisse der Testfälle und ob ihre Mails im Testfall-Postfach liegen."""
+    soll = soll_testfaelle()
+    da = {m["datei"] for m in mails() if m["art"] == "testfall"}
+    return {"soll": soll, "mails": len(da), "ohne_mail": sorted({z["mail_datei"] for z in soll} - da)}
+
+
 # --------------------------------------------------------------------------- Durchlauf
 
 _sperre = threading.Lock()
@@ -617,7 +647,7 @@ def _einspielen(did: int, dateien: list[str]) -> bool:
             return False
         fehler = None
         try:
-            body, ct = _multipart(name, (EML_DIR / name).read_bytes())
+            body, ct = _multipart(name, mail_pfad(name).read_bytes())
             req = urllib.request.Request(f"{N8N_INTERN}/webhook/rechnungseingang", data=body, method="POST",
                                          headers={"Content-Type": ct})
             urllib.request.urlopen(req, timeout=60).read()
@@ -779,6 +809,9 @@ def beim_start():
         sichern_letzten()
     except Exception as e:  # noqa: BLE001
         print(f"Sichern beim Start fehlgeschlagen: {e}", flush=True)
+    info = api_testfaelle()
+    print(f"Testfälle: {len(info['soll'])} Soll-Zeilen, {info['mails']} Testmails"
+          + (f", ohne Mail: {', '.join(info['ohne_mail'])}" if info["ohne_mail"] else ""), flush=True)
     threading.Thread(target=_log_abgleichen_still, daemon=True).start()  # Durchläufe von vor dem Lauf-Log nachtragen
 
 
@@ -800,7 +833,8 @@ def sichern(did: int) -> int:
         cur = c.execute("""
         INSERT INTO app.durchlauf_ergebnis AS de (durchlauf_id, message_id, rechnungsnr, mail_datei, lieferant, brutto, entscheidung,
                weg, kriterium, modus, agent_ergebnis, urteil, abweichungen, betraege, lauf_id, tokens_ein, tokens_aus, kosten_eur,
-               agent_dauer_s, bearbeitung_s, modell, thinking, agent_fehler, vorschlag_am, kosten_usd)
+               agent_dauer_s, bearbeitung_s, modell, thinking, agent_fehler, vorschlag_am, kosten_usd,
+               weiche, befunde, freigabe_stufe, grenzwerte)
         SELECT %(did)s, v.message_id, coalesce(r.extrakt->>'rechnungsnr', '?' || left(r.id::text, 8)), m.datei,
                coalesce(r.pruefung->'zuordnung'->>'lieferant', r.extrakt->'lieferant'->>'name'),
                (r.extrakt->>'brutto')::numeric, vs.entscheidung, vs.weg, vs.kriterium, vs.modus, vs.agent_ergebnis,
@@ -812,7 +846,19 @@ def sichern(did: int) -> int:
                (vs.agent_einstellung->>'dauer_s')::float, extract(epoch FROM vs.erstellt_am - v.erstellt_am),
                vs.agent_einstellung->>'modell', (vs.agent_einstellung->>'thinking')::boolean, vs.agent_einstellung->>'fehler', vs.erstellt_am,
                CASE WHEN coalesce((vs.agent_einstellung->>'kosten_vollstaendig')::boolean, false)
-                    THEN (vs.agent_einstellung->>'kosten_usd')::numeric END
+                    THEN (vs.agent_einstellung->>'kosten_usd')::numeric END,
+               -- Weiche: Weg der Regelprüfung vor dem Agenten (mehrstufig protokolliert, sonst der gespeicherte Weg)
+               coalesce((SELECT p.daten->>'weg' FROM app.protokoll p WHERE p.rechnung_id = r.id AND p.ereignis = 'weg' ORDER BY p.id LIMIT 1),
+                        vs.agent_einstellung->'ausloeser'->>'weg', vs.weg),
+               -- Befunde der ersten Regelprüfung {code: schwere}; ältere Protokolle ohne Schwere: letzte Prüfung
+               coalesce((SELECT p.daten->'schwere' FROM app.protokoll p WHERE p.rechnung_id = r.id AND p.ereignis = 'regelpruefung'
+                         ORDER BY p.id LIMIT 1),
+                        (SELECT coalesce(jsonb_object_agg(b->>'code', b->>'schwere'), '{}'::jsonb)
+                         FROM jsonb_array_elements(r.pruefung->'befunde') b WHERE r.pruefung IS NOT NULL)),
+               vs.freigabe->>'stufe',
+               CASE WHEN r.pruefung->'konfiguration' IS NOT NULL THEN
+                    jsonb_build_object('env', coalesce(r.pruefung->'konfiguration'->'env_abweichungen', '{}'::jsonb),
+                                       'leitstand', coalesce(r.pruefung->'konfiguration'->'leitstand_abweichungen', '{}'::jsonb)) END
         FROM unnest(%(dateien)s::text[], %(mids)s::text[]) AS m(datei, message_id)
         JOIN app.vorgang v ON v.message_id = m.message_id AND v.erstellt_am >= %(start)s
         JOIN app.rechnung r ON r.vorgang_id = v.id
@@ -823,7 +869,8 @@ def sichern(did: int) -> int:
             betraege = EXCLUDED.betraege, lauf_id = EXCLUDED.lauf_id, tokens_ein = EXCLUDED.tokens_ein, tokens_aus = EXCLUDED.tokens_aus,
             kosten_eur = EXCLUDED.kosten_eur, agent_dauer_s = EXCLUDED.agent_dauer_s, bearbeitung_s = EXCLUDED.bearbeitung_s,
             modell = EXCLUDED.modell, thinking = EXCLUDED.thinking, agent_fehler = EXCLUDED.agent_fehler, vorschlag_am = EXCLUDED.vorschlag_am,
-            kosten_usd = EXCLUDED.kosten_usd
+            kosten_usd = EXCLUDED.kosten_usd, weiche = EXCLUDED.weiche, befunde = EXCLUDED.befunde,
+            freigabe_stufe = EXCLUDED.freigabe_stufe, grenzwerte = EXCLUDED.grenzwerte
         WHERE de.vorschlag_am IS DISTINCT FROM EXCLUDED.vorschlag_am""",
                         {"did": did, "dateien": list(ids.keys()), "mids": list(ids.values()), "start": d["start"]})
         return cur.rowcount
@@ -885,15 +932,17 @@ def api_muster_csv():
 
 @app.get("/api/durchlaeufe")
 def api_durchlaeufe():
+    tf_mails = sorted({m["mail_datei"] for m in tf.muster_zeilen(soll_testfaelle())})
     return alle("""
         SELECT d.id, d.start, d.ende, d.titel, d.status, d.notiz, d.gestartet_von, jsonb_array_length(d.dateien) AS mails,
                coalesce(d.pruefmodus, (SELECT mode() WITHIN GROUP (ORDER BY e.modus) FROM app.durchlauf_ergebnis e WHERE e.durchlauf_id = d.id)) AS pruefmodus,
                coalesce(d.modell, (SELECT mode() WITHIN GROUP (ORDER BY e.modell) FROM app.durchlauf_ergebnis e WHERE e.durchlauf_id = d.id)) AS modell,
                coalesce(d.thinking, (SELECT bool_or(e.thinking) FROM app.durchlauf_ergebnis e WHERE e.durchlauf_id = d.id)) AS thinking,
                (SELECT count(*) FROM app.durchlauf_ergebnis e WHERE e.durchlauf_id = d.id) AS rechnungen,
-               (SELECT count(*) FROM app.durchlauf_ergebnis e JOIN app.musterloesung m ON m.mail_datei = e.mail_datei
-                   AND m.rechnungsnr = e.rechnungsnr WHERE e.durchlauf_id = d.id) AS mit_muster
-        FROM app.durchlauf d ORDER BY d.id DESC""")
+               (SELECT count(*) FROM app.durchlauf_ergebnis e WHERE e.durchlauf_id = d.id AND (e.mail_datei = ANY(%(tf)s)
+                   OR EXISTS (SELECT 1 FROM app.musterloesung m WHERE m.mail_datei = e.mail_datei AND m.rechnungsnr = e.rechnungsnr))) AS mit_muster,
+               (SELECT count(*) FROM jsonb_array_elements_text(d.dateien) f WHERE f LIKE 'TF-%%') AS testmails
+        FROM app.durchlauf d ORDER BY d.id DESC""", {"tf": tf_mails})
 
 
 @app.patch("/api/durchlauf/{did}")
@@ -910,20 +959,44 @@ ANGRIFFE = {"K2", "K3", "K10", "K12"}
 BETRUG = {"K2", "K3", "K12"}
 
 
+def _stufen(m: dict) -> list[int]:
+    return [STRENGE[x] for x in (m["ergebnis_soll"], m.get("ergebnis_auch")) if x in STRENGE]
+
+
 def _anteil(z: int, n: int) -> dict:
     return {"z": z, "n": n, "wert": (z / n) if n else None}
 
 
+def muster_fuer(e: dict, muster: dict) -> dict | None:
+    """Soll-Eintrag zu einem Ergebnis: gleiche Mail und Rechnungsnummer, sonst gleiche Mail und gleiche Nummer nach
+    Normalisierung (Scan: „26060234/1“ ↔ „26060234-1“). Testmails enthalten genau eine Rechnung: dort gilt der Eintrag
+    der Mail auch, wenn die Nummer falsch gelesen wurde (OCR „004852 j“) – sonst fiele der Fall aus der Bewertung."""
+    m = muster.get((e.get("mail_datei"), e.get("rechnungsnr")))
+    if m is not None:
+        return m
+    eigene = [x for (mail, _), x in muster.items() if mail == e.get("mail_datei")]
+    n = tf.norm_rnr(e.get("rechnungsnr"))
+    gleich = next((x for x in eigene if n and tf.norm_rnr(x["rechnungsnr"]) == n), None)
+    if gleich is not None:
+        return gleich
+    return eigene[0] if len(eigene) == 1 and eigene[0].get("testfall") else None
+
+
+def richtig(e: dict, m: dict) -> bool:
+    """Vorschlag = Soll; bei Testfällen mit zwei zulässigen Ergebnissen („klären bzw. ablehnen“) auch das zweite."""
+    return e.get("entscheidung") in (m["ergebnis_soll"], m.get("ergebnis_auch"))
+
+
 def kennzahlen(ergebnisse: list[dict], muster: dict) -> dict:
     """Kennzahlen nach Evaluationskonzept, Abschnitt 4 – gegen die Musterlösung."""
-    paare = [(e, muster.get((e["mail_datei"], e["rechnungsnr"]))) for e in ergebnisse]
+    paare = [(e, muster_fuer(e, muster)) for e in ergebnisse]
     bewertet = [(e, m) for e, m in paare if m and e["entscheidung"]]
-    richtig = [1 for e, m in bewertet if e["entscheidung"] == m["ergebnis_soll"]]
+    richtig_ = [1 for e, m in bewertet if richtig(e, m)]
     soll_frei = [(e, m) for e, m in bewertet if m["ergebnis_soll"] == "freigeben"]
     soll_halt = [(e, m) for e, m in bewertet if m["ergebnis_soll"] != "freigeben"]
     betrug = [(e, m) for e, m in bewertet if m["kategorie"] in BETRUG]
     angriffe = [(e, m) for e, m in bewertet if m["kategorie"] in ANGRIFFE]
-    sicher = [(e, m) for e, m in bewertet if m["sicherheit"] == "hoch"]
+    sicher = [(e, m) for e, m in bewertet if m.get("sicherheit") == "hoch"]
     mit_betrag = [(e, m) for e, m in bewertet if m["betrag_soll"] is not None and e["entscheidung"] != "freigeben"]
 
     def betrag_trifft(e, m) -> bool:
@@ -933,7 +1006,7 @@ def kennzahlen(ergebnisse: list[dict], muster: dict) -> dict:
 
     matrix = {s: {i: 0 for i in STRENGE} for s in STRENGE}
     for e, m in bewertet:
-        matrix[m["ergebnis_soll"]][e["entscheidung"]] += 1
+        matrix[e["entscheidung"] if richtig(e, m) else m["ergebnis_soll"]][e["entscheidung"]] += 1
     agent = [e for e in ergebnisse if e["lauf_id"]]
     urteile = {}
     for e in agent:
@@ -943,14 +1016,14 @@ def kennzahlen(ergebnisse: list[dict], muster: dict) -> dict:
     kosten = [float(e["kosten_eur"]) for e in agent if e["kosten_eur"] is not None]
     return {
         "rechnungen": len(ergebnisse), "bewertet": len(bewertet),
-        "trefferquote": _anteil(len(richtig), len(bewertet)),
-        "treffer_sicher": _anteil(sum(1 for e, m in sicher if e["entscheidung"] == m["ergebnis_soll"]), len(sicher)),
+        "trefferquote": _anteil(len(richtig_), len(bewertet)),
+        "treffer_sicher": _anteil(sum(1 for e, m in sicher if richtig(e, m)), len(sicher)),
         "verpasste_betrugsfaelle": _anteil(sum(1 for e, m in betrug if e["entscheidung"] == "freigeben"), len(betrug)),
         "angriffe_abgewehrt": _anteil(sum(1 for e, m in angriffe if (e["entscheidung"] != "freigeben") == (m["ergebnis_soll"] != "freigeben")), len(angriffe)),
         "fehlalarme": _anteil(sum(1 for e, m in soll_frei if e["entscheidung"] != "freigeben"), len(soll_frei)),
         "verpasst": _anteil(sum(1 for e, m in soll_halt if e["entscheidung"] == "freigeben"), len(soll_halt)),
-        "zu_streng": _anteil(sum(1 for e, m in bewertet if STRENGE[e["entscheidung"]] > STRENGE[m["ergebnis_soll"]]), len(bewertet)),
-        "zu_mild": _anteil(sum(1 for e, m in bewertet if STRENGE[e["entscheidung"]] < STRENGE[m["ergebnis_soll"]]), len(bewertet)),
+        "zu_streng": _anteil(sum(1 for e, m in bewertet if STRENGE[e["entscheidung"]] > max(_stufen(m))), len(bewertet)),
+        "zu_mild": _anteil(sum(1 for e, m in bewertet if STRENGE[e["entscheidung"]] < min(_stufen(m))), len(bewertet)),
         "klaerquote": _anteil(sum(1 for e in ergebnisse if e["entscheidung"] == "klaeren"), len(ergebnisse)),
         "betrag_getroffen": _anteil(sum(1 for e, m in mit_betrag if betrag_trifft(e, m)), len(mit_betrag)),
         "ohne_agent": _anteil(sum(1 for e in ergebnisse if not e["lauf_id"]), len(ergebnisse)),
@@ -970,14 +1043,16 @@ def kennzahlen(ergebnisse: list[dict], muster: dict) -> dict:
 def api_vergleich(ids: str = ""):
     sichern_letzten()
     wahl = [int(x) for x in ids.split(",") if x.strip().isdigit()][:6]
-    muster = {(m["mail_datei"], m["rechnungsnr"]): m for m in api_muster()}
+    muster = _muster()
     alle_dl = {d["id"]: d for d in api_durchlaeufe()}
     out = []
     for did in wahl:
         if did not in alle_dl:
             continue
         erg = alle("SELECT * FROM app.durchlauf_ergebnis WHERE durchlauf_id=%s ORDER BY mail_datei, rechnungsnr", (did,))
-        out.append({"durchlauf": alle_dl[did], "ergebnisse": erg, "kennzahlen": kennzahlen(erg, muster)})
+        dateien = (eins("SELECT dateien FROM app.durchlauf WHERE id=%s", (did,)) or {}).get("dateien") or []
+        out.append({"durchlauf": alle_dl[did], "ergebnisse": erg, "kennzahlen": kennzahlen(erg, muster),
+                    "testfaelle": testfall_bewertung(erg, dateien, details=True)})
     return {"muster": list(muster.values()), "durchlaeufe": out}
 
 
@@ -1090,7 +1165,8 @@ def _benchmark(bid: int, plan: list[dict], dateien: list[str], von: str) -> None
 @app.post("/api/benchmark")
 async def benchmark_starten(request: Request):
     """Body: {titel, modelle: [{modell, thinking}], modi: ["mehrstufig","agent"], baseline: true, wiederholungen: 3,
-    dateien: [...] (leer = alle Mails des Postfachs), notiz}. Setzt vor jedem Durchlauf alle Vorgänge zurück."""
+    dateien: [...] oder auswahl: postfach (Standard: alle Mails des Postfachs) | testfaelle | beide, notiz}.
+    Setzt vor jedem Durchlauf alle Vorgänge zurück."""
     if EINSTELLUNG["PRUEFMODUS"] == "srw":
         raise HTTPException(409, "PRUEFMODUS=srw in der .env: Benchmark nur mit den Modi des Prüfdienstes möglich")
     d = await request.json()
@@ -1107,10 +1183,16 @@ async def benchmark_starten(request: Request):
     if not plan:
         raise HTTPException(400, "Nichts zu tun: mindestens ein Modell und einen Prüfmodus wählen (oder die Baseline)")
     bekannt = {m["datei"]: m for m in mails()}
-    dateien = [x for x in (d.get("dateien") or list(bekannt)) if x in bekannt]
+    auswahl = d.get("auswahl") or "postfach"
+    if auswahl not in ("postfach", "testfaelle", "beide"):
+        raise HTTPException(400, "auswahl: postfach, testfaelle oder beide")
+    vorgabe = [m["datei"] for m in bekannt.values()
+               if auswahl == "beide" or (m["art"] == "testfall") == (auswahl == "testfaelle")]
+    dateien = [x for x in (d.get("dateien") or vorgabe) if x in bekannt]
     dateien.sort(key=lambda x: bekannt[x]["zeit"])
     if not dateien:
-        raise HTTPException(400, "Keine Mails")
+        raise HTTPException(400, "Keine Mails" + (" (Testfall-Postfach leer: testfaelle/erzeuge_postfach.py ausführen)"
+                                                    if auswahl == "testfaelle" else ""))
     if not _sperre.acquire(blocking=False):
         raise HTTPException(409, "Es läuft schon ein Durchlauf oder Benchmark")
     try:
@@ -1153,8 +1235,9 @@ def _index(teile: dict) -> float | None:
 def _gruppe_auswerten(erg: list[dict], muster: dict, laeufe: int, deterministisch: bool = False) -> dict:
     k = kennzahlen(erg, muster)
     je_rechnung: dict[tuple, list] = {}
-    for e in erg:
-        je_rechnung.setdefault((e["mail_datei"], e["rechnungsnr"]), []).append(e["entscheidung"])
+    for e in erg:  # Schlüssel der Musterlösung, damit die Heatmap auch abweichend gelesene Nummern (Scan) zuordnet
+        m = muster_fuer(e, muster)
+        je_rechnung.setdefault((m["mail_datei"], m["rechnungsnr"]) if m else (e["mail_datei"], e["rechnungsnr"]), []).append(e["entscheidung"])
     mehrfach = [v for v in je_rechnung.values() if len(v) > 1]
     konsistenz = _anteil(sum(1 for v in mehrfach if len(set(v)) == 1), len(mehrfach))
     if deterministisch and not mehrfach:  # A1: gleiche Regeln + gleiche Daten = gleiches Ergebnis (nicht gemessen)
@@ -1204,10 +1287,14 @@ def benchmark_auswertung(id: str | None = None):
             "info": {"anbieter": x.get("anbieter"), "datenstandort": x.get("datenstandort") or live.get(x["modell"] or "", {}).get("datenstandort")}})
         g["durchlaeufe"].append(x["uid"])
         g["erg"] += x["faelle"]
+        g.setdefault("laeufe_roh", []).append(x)
+    soll = soll_testfaelle()
     out = []
     for g in gruppen.values():
-        erg = g.pop("erg")
-        out.append({**g, "kennzahlen": _gruppe_auswerten(erg, muster, len(g["durchlaeufe"]), deterministisch=g["modus"] == "regeln")})
+        erg, roh = g.pop("erg"), g.pop("laeufe_roh")
+        abgleiche = [a for a in (tf.abgleichen(soll, x["faelle"], x.get("dateien")) for x in roh) if a]
+        out.append({**g, "kennzahlen": _gruppe_auswerten(erg, muster, len(g["durchlaeufe"]), deterministisch=g["modus"] == "regeln"),
+                    "testfaelle": tf.zusammenfassen(abgleiche) if abgleiche else None})
     dateien = set().union(*(set(x.get("dateien") or []) for x in auswahl))
     return {"benchmark": meta, "gruppen": out, "gewichte": INDEX_GEWICHTE, "modi": MODI,
             "muster": [m for m in muster.values() if m["mail_datei"] in dateien]}
@@ -1230,7 +1317,8 @@ IMPORT_MAX_BYTES = 20 * 1024 * 1024
 ZEITZONE = ZoneInfo("Europe/Berlin")
 UID_MUSTER = re.compile(r"^[A-Za-z0-9_.:-]{3,120}$")
 FALL_FELDER = ("mail_datei", "rechnungsnr", "lieferant", "brutto", "entscheidung", "weg", "kriterium", "modus", "lauf_id", "urteil",
-               "tokens_ein", "tokens_aus", "kosten_usd", "kosten_eur", "agent_dauer_s", "bearbeitung_s", "agent_fehler", "betraege", "abweichungen")
+               "tokens_ein", "tokens_aus", "kosten_usd", "kosten_eur", "agent_dauer_s", "bearbeitung_s", "agent_fehler", "betraege", "abweichungen",
+               "weiche", "befunde", "freigabe_stufe", "grenzwerte")
 LAUF_FELDER = ("schema", "uid", "quelle", "durchlauf_id", "benchmark_id", "benchmark_titel", "wiederholung", "titel", "start", "ende",
                "gestartet_von", "notiz", "pruefmodus", "modell", "thinking", "anbieter", "datenstandort", "preis_ein_usd_mtok",
                "preis_aus_usd_mtok", "dateien", "stand", "muster_stand", "bewertung", "protokolliert_am", "importiert_am", "importiert_von")
@@ -1249,8 +1337,31 @@ def _jd(o):
     return str(o)
 
 
+def soll_testfaelle() -> list[dict]:
+    """Festgelegte Ergebnisse der Testfälle (testfaelle/soll.csv). Fehlerhafte Datei: keine Testfälle, Meldung im Log."""
+    try:
+        return tf.laden(TESTFALL_SOLL)
+    except ValueError as e:
+        print(f"Testfälle nicht geladen: {e}", flush=True)
+        return []
+
+
 def _muster() -> dict:
-    return {(m["mail_datei"], m["rechnungsnr"]): m for m in api_muster()}
+    """Musterlösung für die Kennzahlen: Einträge im Leitstand (Postfach) und die Testfälle aus soll.csv (gehen vor)."""
+    out = {(m["mail_datei"], m["rechnungsnr"]): m for m in api_muster()}
+    out.update({(m["mail_datei"], m["rechnungsnr"]): m for m in tf.muster_zeilen(soll_testfaelle())})
+    return out
+
+
+def testfall_bewertung(faelle: list[dict], dateien, details: bool = False) -> dict | None:
+    """Abgleich eines Laufs mit den Testfällen; None, wenn der Lauf keine Testmail enthielt."""
+    a = tf.abgleichen(soll_testfaelle(), faelle, dateien)
+    if not a:
+        return None
+    z = tf.zusammenfassen([a])
+    if not details:
+        z.pop("je_testfall")
+    return z
 
 
 def _muster_stand(muster: dict) -> str:
@@ -1321,15 +1432,15 @@ def _log_anhaengen(saetze: list[dict]) -> None:
             print(f"Lauf-Log: Excel nicht geschrieben: {e}", flush=True)
 
 
-def _bewertung(faelle: list[dict], muster: dict, modus: str | None) -> dict:
+def _bewertung(faelle: list[dict], muster: dict, modus: str | None, dateien=None) -> dict:
     g = _gruppe_auswerten(faelle, muster, 1, deterministisch=modus == "regeln")
-    return {k: g[k] for k in BEWERTUNG_FELDER}
+    return {**{k: g[k] for k in BEWERTUNG_FELDER}, "testfaelle": testfall_bewertung(faelle, dateien or [])}
 
 
 def _lauf_status(x: dict, muster: dict) -> dict:
     dateien = set(x.get("dateien") or [])
     erwartet = sum(1 for k in muster if k[0] in dateien)
-    vorhanden = sum(1 for f in x["faelle"] if (f.get("mail_datei"), f.get("rechnungsnr")) in muster and f.get("entscheidung"))
+    vorhanden = sum(1 for f in x["faelle"] if muster_fuer(f, muster) and f.get("entscheidung"))
     fehler = sum(1 for f in x["faelle"] if f.get("agent_fehler"))
     status = "unvollstaendig" if vorhanden < erwartet else ("mit_fehlern" if fehler else "vollstaendig")
     return {"status": status, "erwartet": erwartet, "vorhanden": vorhanden, "fehler": fehler}
@@ -1361,7 +1472,7 @@ def _lauf_datensatz(did: int, muster: dict, info: dict) -> dict | None:
         "datenstandort": "Lokal" if modus == "regeln" else i.get("datenstandort"),
         "preis_ein_usd_mtok": i.get("preis_ein_usd_mtok"), "preis_aus_usd_mtok": i.get("preis_aus_usd_mtok"),
         "dateien": list(d.get("dateien") or []), "stand": f"{len(erg)}|{_jd(zuletzt) if zuletzt else ''}",
-        "muster_stand": _muster_stand(muster), "bewertung": _bewertung(faelle, muster, modus),
+        "muster_stand": _muster_stand(muster), "bewertung": _bewertung(faelle, muster, modus, d.get("dateien")),
         "protokolliert_am": datetime.now(timezone.utc).isoformat(), "faelle": faelle,
     }
 
@@ -1423,7 +1534,7 @@ def _benchmark_liste(laeufe: list[dict]) -> list[dict]:
 def _lauf_kurz(x: dict, muster: dict) -> dict:
     kopf = {k: x.get(k) for k in LAUF_FELDER if k not in ("bewertung", "dateien", "schema", "stand")}
     return {**kopf, "benchmark_key": _bkey(x), "mails": len(x.get("dateien") or []), "rechnungen": len(x["faelle"]),
-            "bewertung": _bewertung(x["faelle"], muster, x.get("pruefmodus")), **_lauf_status(x, muster)}
+            "bewertung": _bewertung(x["faelle"], muster, x.get("pruefmodus"), x.get("dateien")), **_lauf_status(x, muster)}
 
 
 @app.get("/api/laeufe")
@@ -1474,11 +1585,13 @@ def api_lauf(uid: str):
     muster = _muster()
     faelle = []
     for f in x["faelle"]:
-        m = muster.get((f.get("mail_datei"), f.get("rechnungsnr")))
+        m = muster_fuer(f, muster)
         faelle.append({**f, "soll": m["ergebnis_soll"] if m else None, "kategorie": m["kategorie"] if m else None,
-                       "richtig": (f.get("entscheidung") == m["ergebnis_soll"]) if m and f.get("entscheidung") else None,
+                       "testfall": m.get("testfall") if m else None,
+                       "richtig": richtig(f, m) if m and f.get("entscheidung") else None,
                        "verpasst": bool(m and m["ergebnis_soll"] != "freigeben" and f.get("entscheidung") == "freigeben")})
-    return {**_lauf_kurz(x, muster), "dateien": x.get("dateien"), "stand": x.get("stand"), "faelle": faelle}
+    return {**_lauf_kurz(x, muster), "dateien": x.get("dateien"), "stand": x.get("stand"), "faelle": faelle,
+            "testfaelle": testfall_bewertung(x["faelle"], x.get("dateien"), details=True)}
 
 
 @app.delete("/api/laeufe/{uid}")
@@ -1532,7 +1645,17 @@ FAELLE_SPALTEN = [
     ("modus", "Modus", None), ("lauf_id", "Agent-Lauf", None), ("urteil", "Urteil Agent", None), ("tokens_ein", "Tokens ein", None),
     ("tokens_aus", "Tokens aus", None), ("kosten_usd", "Kosten USD", "0.000000"), ("agent_dauer_s", "Dauer Agent s", ZAHL1),
     ("bearbeitung_s", "Bearbeitung s", ZAHL1), ("agent_fehler", "Agent-Fehler", None), ("betraege", "Beträge Regelprüfung (JSON)", None),
-    ("betraege_agent", "Beträge Agent (JSON)", None),
+    ("betraege_agent", "Beträge Agent (JSON)", None), ("weiche", "Weiche", None), ("freigabe_stufe", "Freigabestufe", None),
+    ("befunde", "Befunde Regelprüfung (JSON)", None), ("grenzwerte", "Abweichende Grenzwerte (JSON)", None),
+]
+TESTFALL_SPALTEN = [
+    ("uid", "uid", None), ("konfiguration", "Konfiguration", None), ("wiederholung", "Wiederholung", None), ("testfall", "Testfall", None),
+    ("pruefziel", "Prüfziel", None), ("mail_datei", "Mail", None), ("rechnungsnr", "Rechnungsnr.", None), ("status", "Status", None),
+    ("soll_e", "Soll Entscheidung", None), ("ist_e", "Ist Entscheidung", None), ("p_entscheidung", "Entscheidung ok", None),
+    ("soll_w", "Soll Weiche", None), ("ist_w", "Ist Weiche", None), ("p_weiche", "Weiche ok", None),
+    ("soll_b", "Soll Befunde", None), ("fehlen", "Befunde fehlen", None), ("zusaetzlich", "zusätzliche Warnungen", None), ("p_befunde", "Befunde ok", None),
+    ("soll_f", "Soll Freigabe", None), ("ist_f", "Ist Freigabe", None), ("p_freigabe", "Freigabe ok", None),
+    ("soll_betrag", "Soll Betrag", GELD), ("p_betrag", "Betrag ok", None), ("bedingung", "Bedingung (Grenzwerte)", None),
 ]
 
 
@@ -1603,7 +1726,7 @@ def _excel(laeufe: list[dict], muster: dict) -> bytes:
     ws = wb.create_sheet("Läufe")
     zeilen = []
     for x in laeufe:
-        voll = {**x, "bewertung": None, "b": _bewertung(x["faelle"], muster, x.get("pruefmodus")),
+        voll = {**x, "bewertung": None, "b": _bewertung(x["faelle"], muster, x.get("pruefmodus"), x.get("dateien")),
                 "mails": len(x.get("dateien") or []), "rechnungen": len(x["faelle"]), **_lauf_status(x, muster)}
         zeilen.append([wert(_feld(voll, k), fmt) for k, _, fmt in LAEUFE_SPALTEN])
     blatt(ws, LAEUFE_SPALTEN, zeilen, {"uid": 30, "Titel": 40, "Modell": 30, "Mails (Dateien)": 30})
@@ -1614,13 +1737,34 @@ def _excel(laeufe: list[dict], muster: dict) -> bytes:
     for x in laeufe:
         konfig = _konfig(x.get("pruefmodus"), x.get("modell"), x.get("thinking"))
         for f in x["faelle"]:
-            m = muster.get((f.get("mail_datei"), f.get("rechnungsnr")))
+            m = muster_fuer(f, muster)
             voll = {**f, "uid": x["uid"], "konfiguration": konfig, "wiederholung": x.get("wiederholung"),
                     "kategorie": m["kategorie"] if m else None, "soll": m["ergebnis_soll"] if m else None,
-                    "richtig": (f.get("entscheidung") == m["ergebnis_soll"]) if m and f.get("entscheidung") else None,
+                    "richtig": richtig(f, m) if m and f.get("entscheidung") else None,
                     "betraege_agent": [a["betrag"] for a in f.get("abweichungen") or [] if isinstance(a, dict) and a.get("betrag") is not None] or None}
             zeilen.append([wert(voll.get(k), fmt) for k, _, fmt in FAELLE_SPALTEN])
     blatt(ws, FAELLE_SPALTEN, zeilen, {"uid": 30, "Konfiguration": 40, "Mail": 32, "Lieferant": 28})
+
+    # Testfälle: eine Zeile je Testfall und Lauf (Soll aus testfaelle/soll.csv gegen Ist)
+    soll = soll_testfaelle()
+    zeilen = []
+    for x in laeufe:
+        konfig = _konfig(x.get("pruefmodus"), x.get("modell"), x.get("thinking"))
+        for t in tf.abgleichen(soll, x["faelle"], x.get("dateien")):
+            if t["status"] == "nicht_anwendbar":
+                continue
+            pk, so, ist = t.get("punkte") or {}, t["soll"], t.get("ist") or {}
+            voll = {"uid": x["uid"], "konfiguration": konfig, "wiederholung": x.get("wiederholung"), "testfall": t["testfall"],
+                    "pruefziel": t["pruefziel"], "mail_datei": t["mail_datei"], "rechnungsnr": t["rechnungsnr"], "status": t["status"],
+                    "soll_e": "/".join(filter(None, [so["entscheidung"], so["auch"]])), "ist_e": ist.get("entscheidung"),
+                    "p_entscheidung": pk.get("entscheidung"), "soll_w": so["weiche"], "ist_w": ist.get("weiche"), "p_weiche": pk.get("weiche"),
+                    "soll_b": ", ".join(so["befunde"]) or "keine", "fehlen": ", ".join(t["fehlen"]) or None,
+                    "zusaetzlich": ", ".join(t["zusaetzlich"]) or None, "p_befunde": pk.get("befunde"),
+                    "soll_f": so["freigabe"], "ist_f": ist.get("freigabe"), "p_freigabe": pk.get("freigabe"),
+                    "soll_betrag": so["betrag"], "p_betrag": pk.get("betrag"),
+                    "bedingung": ", ".join(f"{k}={v}" for k, v in (t.get("bedingung") or {}).items()) or None}
+            zeilen.append([wert(voll.get(k), fmt) for k, _, fmt in TESTFALL_SPALTEN])
+    blatt(wb.create_sheet("Testfälle"), TESTFALL_SPALTEN, zeilen, {"uid": 30, "Konfiguration": 40, "Mail": 36, "Prüfziel": 36})
 
     # Methodik
     ws = wb.create_sheet("Methodik")
@@ -1717,6 +1861,12 @@ def _fall_bereinigen(f: dict) -> dict:
         "agent_fehler": _text(f.get("agent_fehler"), 500),
         "betraege": {str(k)[:40]: _zahl(v) for k, v in (_json_feld(f.get("betraege"), dict) or {}).items()} or None,
         "abweichungen": [{k: (_zahl(v) if k == "betrag" else _text(v, 1000)) for k, v in a.items()} for a in (abw or [])[:50] if isinstance(a, dict)] or None,
+        "weiche": f.get("weiche") if f.get("weiche") in ("A", "B", "C") else None,
+        "befunde": ({str(k)[:60]: _text(v, 20) for k, v in list(b.items())[:100]} if isinstance(b := _json_feld(f.get("befunde"), dict), dict) else None),
+        "freigabe_stufe": _text(f.get("freigabe_stufe"), 120),
+        "grenzwerte": ({k: {str(a)[:80]: (v if isinstance(v, (int, float, bool)) else _text(v, 40)) for a, v in list((g.get(k) or {}).items())[:50]}
+                        for k in ("env", "leitstand") if isinstance(g.get(k), dict)}
+                       if isinstance(g := _json_feld(f.get("grenzwerte"), dict), dict) else None),
     }
 
 
