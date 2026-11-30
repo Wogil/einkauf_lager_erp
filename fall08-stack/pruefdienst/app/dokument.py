@@ -14,6 +14,8 @@ import xml.etree.ElementTree as ET
 from datetime import date, datetime
 from pathlib import Path
 
+from . import config
+
 GELD = r"-?\d{1,3}(?:\.\d{3})*,\d{2}"
 DATUM = r"\d{2}\.\d{2}\.\d{4}"
 
@@ -319,7 +321,7 @@ def pdf_ocr(inhalt: bytes) -> str:
     with tempfile.TemporaryDirectory() as d:
         p = Path(d) / "in.pdf"
         p.write_bytes(inhalt)
-        subprocess.run(["pdftoppm", "-r", "250", "-png", str(p), str(Path(d) / "seite")], check=True, timeout=120)
+        subprocess.run(["pdftoppm", "-r", str(config.OCR_DPI), "-png", str(p), str(Path(d) / "seite")], check=True, timeout=120)
         texte = []
         for bild in sorted(Path(d).glob("seite*.png")):
             r = subprocess.run(["tesseract", str(bild), "-", "-l", "deu", "--psm", "6"], capture_output=True, text=True, timeout=120)
@@ -327,7 +329,8 @@ def pdf_ocr(inhalt: bytes) -> str:
     return "\n".join(texte)
 
 
-def pdf_seitenbild(inhalt: bytes, seite: int = 1, dpi: int = 150) -> bytes:
+def pdf_seitenbild(inhalt: bytes, seite: int = 1, dpi: int | None = None) -> bytes:
+    dpi = dpi or config.SEITENBILD_DPI
     with tempfile.TemporaryDirectory() as d:
         p = Path(d) / "in.pdf"
         p.write_bytes(inhalt)
@@ -338,8 +341,9 @@ def pdf_seitenbild(inhalt: bytes, seite: int = 1, dpi: int = 150) -> bytes:
 AUSSCHNITTE = {"oben": 0.0, "mitte": 1 / 3, "unten": 2 / 3}
 
 
-def pdf_seitenausschnitt(inhalt: bytes, seite: int = 1, ausschnitt: str = "oben", dpi: int = 150) -> bytes:
+def pdf_seitenausschnitt(inhalt: bytes, seite: int = 1, ausschnitt: str = "oben", dpi: int | None = None) -> bytes:
     """Ein Drittel einer Seite (oben | mitte | unten, leicht überlappend) – für Bild-Modelle mit wenigen Tokens je Bild."""
+    dpi = dpi or config.SEITENBILD_DPI
     if ausschnitt not in AUSSCHNITTE:
         raise ValueError(f"ausschnitt muss eines von {list(AUSSCHNITTE)} sein")
     breite, hoehe = round(8.27 * dpi), round(11.69 * dpi)  # A4

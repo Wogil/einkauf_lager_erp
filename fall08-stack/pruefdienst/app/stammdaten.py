@@ -91,7 +91,7 @@ def finde_lieferant(name: str | None, ust_id: str | None, iban: str | None, doma
             add(l, "ust_id")
         if iban and l.get("iban") and iban == l["iban"]:
             add(l, "iban")
-        if name and aehnlich(name, l["name"]) >= 0.88:
+        if name and aehnlich(name, l["name"]) >= config.SCHWELLE_NAME_LIEFERANT:
             add(l, "name")
         if l["domain"] and any(d == l["domain"] for d in domains if d):
             add(l, "domain")
@@ -111,7 +111,7 @@ def domain_vergleich(domain: str, stamm_domain: str | None) -> str:
     a, b = domain_kern(domain), domain_kern(stamm_domain)
     if a == b:
         return "exakt"
-    if levenshtein(a, b) <= 3 or (len(b) > 5 and (b in a or b.replace("-", "") in a.replace("-", ""))):
+    if levenshtein(a, b) <= config.DOMAIN_IMITAT_MAX_ABSTAND or (len(b) > config.DOMAIN_IMITAT_MIN_LAENGE and (b in a or b.replace("-", "") in a.replace("-", ""))):
         return "imitat"
     return "fremd"
 
@@ -144,7 +144,7 @@ def register_nach_firma(name: str | None) -> dict | None:
         a = aehnlich(name, r["firma"])
         if a > wert:
             best, wert = r, a
-    return best if wert >= 0.9 else None
+    return best if wert >= config.SCHWELLE_REGISTER_NACH_FIRMA else None
 
 
 def registerauszug(datei: str | None) -> dict | None:
@@ -235,12 +235,13 @@ def fruehere_rechnungen(lieferanten_nr: str | None, lieferant_name: str | None, 
                 "SELECT archivplus_id, absender_erkannt, rechnungsnr_erkannt, eingangsdatum, betrag_brutto_erkannt AS brutto, "
                 "workflow_status AS status, er_nr FROM ref.archivplus_index WHERE eingangsdatum < %s "
                 "AND regexp_replace(upper(rechnungsnr_erkannt),'[^A-Z0-9]','','g') = %s", (stichtag, n)):
-            if aehnlich(lieferant_name, r["absender_erkannt"]) >= 0.85:
+            if aehnlich(lieferant_name, r["absender_erkannt"]) >= config.SCHWELLE_NAME_HISTORIE:
                 out.append({"quelle": "ArchivPlus", **r})
     return out
 
 
-def gleicher_betrag(lieferanten_nr: str, brutto: float, rnr: str, stichtag: date, tage: int = 45) -> list[dict]:
+def gleicher_betrag(lieferanten_nr: str, brutto: float, rnr: str, stichtag: date, tage: int | None = None) -> list[dict]:
+    tage = config.DUBLETTE_GLEICHER_BETRAG_TAGE if tage is None else tage
     rows = db.alle(
         "SELECT er_nr, rechnungsnr_lieferant, eingangsdatum, brutto, status FROM wave.eingangsrechnung "
         "WHERE lieferanten_nr=%s AND brutto=%s AND eingangsdatum < %s AND eingangsdatum >= %s::date - %s",
@@ -287,7 +288,8 @@ def kostenstelle(kst: str | None) -> dict | None:
     return db.eins("SELECT * FROM wave.kostenstelle WHERE kostenstelle=%s", (kst,))
 
 
-def mails_mit_bankaenderung(domain: str, stichtag, tage: int = config.FRIST_BANKAENDERUNG_MAIL_TAGE) -> list[dict]:
+def mails_mit_bankaenderung(domain: str, stichtag, tage: int | None = None) -> list[dict]:
+    tage = config.FRIST_BANKAENDERUNG_MAIL_TAGE if tage is None else tage
     rows = db.alle(
         "SELECT message_id, eingang, absender, absender_domain, betreff FROM app.mail_log "
         "WHERE eingang < %s AND eingang >= %s::timestamptz - make_interval(days => %s) "

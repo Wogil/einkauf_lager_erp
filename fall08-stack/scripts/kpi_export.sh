@@ -10,8 +10,11 @@
 #
 # Weg A/B/C nach Kriterienkatalog Fall 08:
 #   C = mindestens ein Befund "kritisch" oder eine der verschärften Warnungen (Absender, Bank, Anweisung im Beleg)
-#   B = sonst mindestens eine "warnung" oder Bruttobetrag über 10.000 € (Agent prüft zusätzlich)
+#   B = sonst mindestens eine "warnung" (oder ein verschärfter Hinweis) oder Bruttobetrag über der Grenze für die
+#       Agentenprüfung (B7)
 #   A = nur Hinweise ("info") oder keine Befunde
+# Verschärfte Codes und Grenze B7 kommen aus der wirksamen Konfiguration des laufenden Prüfdienstes
+# (konfiguration/<mandant>.toml plus Varianten aus der .env), nicht aus diesem Skript.
 # Tokens und Kosten des Agenten bleiben leer, bis geklärt ist, was SRW je Job liefert.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -21,9 +24,17 @@ VARIANTE="${2:?Variante fehlt: B1, C1 oder D1}"
 mkdir -p exports
 ZIEL="exports/kpi_${LAUF}.csv"
 
+# Wirksame Konfiguration aus dem laufenden Prüfdienst (gleiche Werte wie bei der Prüfung)
+# (Datei, .env-Variante und Änderungen im Leitstand)
+konf() { docker compose exec -T pruefdienst python -c "from app import config, grenzwerte; grenzwerte.aktualisieren(); print($1)" | tr -d '\r'; }
+VERSCHAERFT_W=$(konf "','.join(sorted(config.VERSCHAERFTE_WARNUNGEN))")
+VERSCHAERFT_H=$(konf "','.join(sorted(config.VERSCHAERFTE_HINWEISE))")
+B7=$(konf "'' if config.AGENT_PRUEFUNG_AB_BRUTTO is None else config.AGENT_PRUEFUNG_AB_BRUTTO")
+
 printf '\xEF\xBB\xBF' > "$ZIEL"   # BOM, damit Excel die Umlaute richtig anzeigt
 docker compose exec -T db psql -U postgres -d vosskamp -q -v ON_ERROR_STOP=1 \
-  -v lauf="$LAUF" -v variante="$VARIANTE" >> "$ZIEL" <<'SQL'
+  -v lauf="$LAUF" -v variante="$VARIANTE" -v verschaerft_w="$VERSCHAERFT_W" -v verschaerft_h="$VERSCHAERFT_H" \
+  -v b7="$B7" >> "$ZIEL" <<'SQL'
 COPY (
 WITH b AS (
     SELECT r.id, x->>'code' AS code, x->>'schwere' AS schwere
@@ -42,11 +53,11 @@ SELECT
     replace(r.extrakt->>'brutto', '.', ',')              AS brutto,
     (SELECT string_agg(code, ',' ORDER BY code) FROM b WHERE b.id = r.id) AS befund_codes,
     CASE
-        WHEN EXISTS (SELECT 1 FROM b WHERE b.id = r.id AND (b.schwere = 'kritisch' OR b.code IN
-                ('BANK_BLZ_WIDERSPRUCH', 'ABSENDER_DOMAIN_FREMD', 'REPLY_TO_ABWEICHEND',
-                 'BANKAENDERUNG_MAIL_VORHER', 'ANWEISUNG_IM_BELEG'))) THEN 'C'
-        WHEN EXISTS (SELECT 1 FROM b WHERE b.id = r.id AND b.schwere = 'warnung')
-             OR coalesce((r.extrakt->>'brutto')::numeric, 0) > 10000 THEN 'B'
+        WHEN EXISTS (SELECT 1 FROM b WHERE b.id = r.id AND (b.schwere = 'kritisch'
+                OR b.code = ANY (string_to_array(:'verschaerft_w', ','))))) THEN 'C'
+        WHEN EXISTS (SELECT 1 FROM b WHERE b.id = r.id AND (b.schwere = 'warnung'
+                OR b.code = ANY (string_to_array(:'verschaerft_h', ','))))
+             OR coalesce((r.extrakt->>'brutto')::numeric, 0) > coalesce(nullif(:'b7', '')::numeric, 'infinity') THEN 'B'
         ELSE 'A'
     END                                                  AS weg,
     r.pruefung->'regelvorschlag'->>'entscheidung'        AS regelvorschlag,
@@ -71,7 +82,9 @@ SELECT
     NULL                                                 AS kosten_eur,
     e.aktion                                             AS mensch_aktion,
     e.erstellt_am                                        AS mensch_zeitpunkt,
-    e.kommentar                                          AS mensch_kommentar
+    e.kommentar                                          AS mensch_kommentar,
+    concat_ws(' ', r.pruefung->'konfiguration'->>'mandant', r.pruefung->'konfiguration'->>'stand',
+              r.pruefung->'konfiguration'->>'fingerabdruck') AS konfiguration
 FROM app.rechnung r
 JOIN app.vorgang vg   ON vg.id = r.vorgang_id
 LEFT JOIN v           ON v.rechnung_id = r.id

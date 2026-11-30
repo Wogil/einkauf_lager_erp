@@ -1,0 +1,400 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fall 08 Grenzwerte</title>
+<style>
+  :root {
+    --bg:#f3f2ef; --karte:#fcfcfb; --text:#0b0b0b; --text2:#52514e; --leise:#898781; --linie:#e1e0d9; --flaeche:#f0efec;
+    --akzent:#1d1d1b; --akzent-text:#ffffff; --gut:#006300; --gut-bg:#ecfdf3; --krit:#b42318; --krit-bg:#fef3f2;
+    --warn:#8a5300; --warn-bg:#fff6e0; --info:#1849a9; --info-bg:#eef4ff;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg:#0d0d0d; --karte:#1a1a19; --text:#f0efec; --text2:#c3c2b7; --leise:#898781; --linie:#2c2c2a; --flaeche:#262624;
+      --akzent:#f0efec; --akzent-text:#161615; --gut:#47cd89; --gut-bg:#0b2a1b; --krit:#f97066; --krit-bg:#33110f;
+      --warn:#fdb022; --warn-bg:#2e2108; --info:#84adff; --info-bg:#102a56;
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg:#0d0d0d; --karte:#1a1a19; --text:#f0efec; --text2:#c3c2b7; --leise:#898781; --linie:#2c2c2a; --flaeche:#262624;
+    --akzent:#f0efec; --akzent-text:#161615; --gut:#47cd89; --gut-bg:#0b2a1b; --krit:#f97066; --krit-bg:#33110f;
+    --warn:#fdb022; --warn-bg:#2e2108; --info:#84adff; --info-bg:#102a56;
+    color-scheme: dark;
+  }
+  * { box-sizing:border-box; }
+  [hidden] { display:none !important; }
+  html { -webkit-text-size-adjust:100%; }
+  body { margin:0; background:var(--bg); color:var(--text); font:14px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  button, input, select { font:inherit; color:inherit; }
+  .wrap { max-width:1240px; margin:0 auto; padding:0 16px; }
+  main.wrap { padding-top:24px; padding-bottom:96px; }
+  .karte { background:var(--karte); border:1px solid var(--linie); border-radius:14px; padding:20px; margin-bottom:20px; min-width:0; }
+  .karte h2 { margin:0 0 4px; font-size:17px; }
+  .unter { color:var(--text2); margin:0 0 12px; }
+  .klein { color:var(--leise); font-size:12px; }
+  .zeile { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+  .raum { flex:1; }
+  .knopf { border:1px solid var(--linie); background:var(--karte); border-radius:8px; padding:6px 12px; font-weight:600; cursor:pointer; white-space:nowrap; }
+  .knopf.primaer { background:var(--akzent); color:var(--akzent-text); border-color:var(--akzent); }
+  .knopf.klein-k { padding:2px 8px; font-size:12px; font-weight:600; color:var(--text2); }
+  .knopf:disabled { opacity:.5; cursor:not-allowed; }
+  .knopf:focus-visible, input:focus-visible, select:focus-visible { outline:2px solid var(--text); outline-offset:2px; }
+  input[type=number], input[type=text], input[type=search], select { border:1px solid var(--linie); background:var(--karte); border-radius:8px; padding:6px 9px; max-width:100%; }
+  input[type=number] { width:150px; font-variant-numeric:tabular-nums; }
+  input:disabled, select:disabled { opacity:.7; }
+  .chip { display:inline-block; border-radius:999px; padding:1px 8px; font-size:12px; font-weight:600; background:var(--flaeche); color:var(--text2); white-space:nowrap; }
+  .chip.belegt { background:var(--gut-bg); color:var(--gut); }
+  .chip.entwurf { background:var(--warn-bg); color:var(--warn); }
+  .chip.leitstand { background:var(--info-bg); color:var(--info); }
+  .chip.env { background:var(--warn-bg); color:var(--warn); }
+  .hinweis { background:var(--flaeche); border-radius:10px; padding:10px 12px; color:var(--text2); font-size:13px; margin:10px 0 0; }
+  .hinweis.fehler { background:var(--krit-bg); color:var(--krit); }
+  .hinweis ul { margin:4px 0 0; padding-left:18px; }
+  .stand { display:grid; grid-template-columns:repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap:10px; margin-top:14px; }
+  .stand div { background:var(--flaeche); border-radius:10px; padding:8px 12px; min-width:0; }
+  .stand b { display:block; font-size:12px; color:var(--leise); font-weight:600; }
+  .stand span { font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+
+  .feld { display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, 1.25fr); gap:6px 20px; padding:14px 0; border-top:1px solid var(--linie); }
+  .feld:first-of-type { border-top:0; }
+  .feld.geaendert { background:linear-gradient(90deg, var(--info-bg), transparent 60%); margin:0 -20px; padding-left:20px; padding-right:20px; }
+  .feld-name { font-weight:600; }
+  .feld-text { color:var(--text2); font-size:13px; margin-top:2px; }
+  .feld-wert { display:flex; flex-direction:column; gap:6px; align-items:flex-start; min-width:0; }
+  .feld-meta { display:flex; gap:6px; flex-wrap:wrap; align-items:center; font-size:12px; color:var(--leise); }
+  .auswahl { display:flex; flex-wrap:wrap; gap:6px; }
+  .auswahl label { display:inline-flex; align-items:center; gap:5px; border:1px solid var(--linie); border-radius:999px; padding:3px 10px 3px 7px; font-size:12px; cursor:pointer; background:var(--karte); user-select:none; }
+  .auswahl label:has(input:checked) { border-color:var(--text); background:var(--flaeche); font-weight:600; }
+  .auswahl label:has(input:disabled) { cursor:default; }
+  .auswahl input { margin:0; accent-color:var(--akzent); }
+  .schalter { display:inline-flex; align-items:center; gap:8px; cursor:pointer; }
+  .schalter input { width:16px; height:16px; accent-color:var(--akzent); margin:0; }
+
+  .tabelle { overflow-x:auto; -webkit-overflow-scrolling:touch; }
+  table { border-collapse:collapse; width:100%; font-size:13px; }
+  th, td { text-align:left; padding:6px 8px; border-bottom:1px solid var(--linie); vertical-align:middle; }
+  th { color:var(--text2); font-weight:600; white-space:nowrap; }
+  td.code { font-family:ui-monospace, SFMono-Regular, Menlo, monospace; font-size:12px; white-space:nowrap; }
+  tr.geaendert td { background:var(--info-bg); }
+  td select { padding:3px 6px; }
+
+  .leiste { position:fixed; left:0; right:0; bottom:0; background:var(--karte); border-top:1px solid var(--linie); box-shadow:0 -6px 20px rgba(0,0,0,.08); z-index:25; }
+  .leiste .wrap { display:flex; align-items:center; gap:10px; padding-top:10px; padding-bottom:10px; flex-wrap:wrap; }
+  .meldung { position:fixed; bottom:72px; left:50%; transform:translateX(-50%); background:var(--akzent); color:var(--akzent-text); padding:8px 14px; border-radius:10px; display:none; z-index:30; max-width:calc(100% - 32px); }
+  @media (max-width: 760px) {
+    .feld { grid-template-columns:1fr; }
+    .feld.geaendert { margin:0 -16px; padding-left:16px; padding-right:16px; }
+    .karte { padding:16px; }
+  }
+</style>
+</head>
+<body>
+<header id="kopf"></header>
+<script src="/static/kopf.js"></script>
+
+<main class="wrap">
+  <section class="karte">
+    <h2>Grenzwerte</h2>
+    <p class="unter">Grundlage ist die Konfigurationsdatei <code id="datei">konfiguration/…</code>. Änderungen hier werden als Abweichung
+      gespeichert und gelten ab der nächsten Prüfung, ohne Neustart. Jede Prüfung speichert, mit welchen Werten sie gelaufen ist
+      (Fingerabdruck). Unternehmensangaben, Zuständige und Suchmuster werden nur in der Datei gepflegt.</p>
+    <div class="stand" id="stand"></div>
+    <div id="nur-lesen" class="hinweis" hidden>Nur Admins können Grenzwerte ändern.</div>
+    <div id="fehler" class="hinweis fehler" hidden></div>
+  </section>
+  <div id="abschnitte"></div>
+  <section class="karte" id="befund-karte">
+    <div class="zeile">
+      <h2 class="raum">Befundregeln</h2>
+      <input type="search" id="befund-filter" placeholder="Code oder Titel filtern" aria-label="Befundregeln filtern">
+      <label class="schalter klein"><input type="checkbox" id="befund-nur"> nur abweichende</label>
+    </div>
+    <p class="unter">Schwere und Empfehlung je Befundcode (S1). Die Schwere entscheidet über den Weg: <b>kritisch</b> → C,
+      <b>warnung</b> → B, <b>info</b> → A. Ein Code, der beanstanden soll, braucht ein Kriterium (Spalte „Krit.“).</p>
+    <div class="tabelle"><table>
+      <thead><tr><th>Code</th><th>Titel</th><th>Krit.</th><th>Schwere</th><th>Empfehlung</th><th>Quelle</th></tr></thead>
+      <tbody id="befunde"></tbody>
+    </table></div>
+  </section>
+</main>
+
+<div class="leiste" id="leiste" hidden>
+  <div class="wrap">
+    <span id="leiste-text" class="raum"></span>
+    <button class="knopf" id="verwerfen">Verwerfen</button>
+    <button class="knopf primaer" id="speichern">Speichern</button>
+  </div>
+</div>
+<div class="meldung" id="meldung" role="status"></div>
+
+<script>
+const $ = s => document.querySelector(s);
+const el = (tag, attrs = {}, ...kinder) => {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === 'text') e.textContent = v; else if (v === true) e.setAttribute(k, ''); else if (v !== false && v != null) e.setAttribute(k, v);
+  }
+  e.append(...kinder.filter(k => k != null));
+  return e;
+};
+const api = async (url, opt = {}) => {
+  const r = await fetch(url, { ...opt, headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...(opt.headers || {}) } });
+  let d = {}; try { d = await r.json(); } catch (e) {}
+  if (!r.ok) {
+    const f = new Error(typeof d.detail === 'string' ? d.detail : d.detail?.fehler ? 'Nicht gespeichert, bitte korrigieren:' : r.statusText);
+    f.liste = d.detail?.fehler; throw f;
+  }
+  return d;
+};
+function meldung(t) { const m = $('#meldung'); m.textContent = t; m.style.display = 'block'; clearTimeout(meldung.t); meldung.t = setTimeout(() => m.style.display = 'none', 4000); }
+
+const TAGE = ['montag', 'dienstag', 'mittwoch', 'donnerstag', 'freitag', 'samstag', 'sonntag'];
+const SCHWEREN = ['info', 'warnung', 'kritisch'], EMPFEHLUNGEN = ['freigeben', 'klaeren', 'ablehnen'];
+const NAMEN = {
+  'freigabe.grenze_sachbearbeitung': 'Grenze Sachbearbeitung (€ brutto, bis einschl.)',
+  'freigabe.grenze_abteilungsleitung': 'Grenze Abteilungsleitung (€ brutto, bis einschl.)',
+  'freigabe.frist_freigabe_arbeitstage': 'Freigabefrist (Arbeitstage)',
+  'freigabe.frist_geschaeftsfuehrung_werktage': 'Frist Geschäftsführung (Werktage)',
+  'freigabe.sammelfreigabe_bis_brutto': 'Sammelfreigabe bis (€ brutto)',
+  'freigabe.zahlungslauf_wochentage': 'Zahlungslauf-Tage',
+  'freigabe.freigabe_vorlauf_tage': 'Freigabe vor dem Zahlungslauf (Tage)',
+  'freigabe.skonto_knapp_tage': 'Skonto „knapp“ bis (Tage bis zum Lauf)',
+  'wege.agent_pruefung_ab_brutto': 'Agent prüft zusätzlich über (€ brutto, B7)',
+  'wege.verschaerfte_warnungen': 'Verschärfte Warnungen → Weg C',
+  'wege.verschaerfte_hinweise': 'Verschärfte Hinweise → Weg B',
+  'wege.srw_nie_milder_als_regeln': 'SRW-Agent nie milder als die Regeln',
+  'pruefung.preis_toleranz_rechnung': 'Preistoleranz je Rechnung (€, nur Mehrpreise)',
+  'pruefung.rechen_toleranz_position': 'Rechentoleranz Positionen und USt (€)',
+  'pruefung.rechen_toleranz_summe': 'Rechentoleranz Netto + USt = Brutto (€)',
+  'pruefung.rechen_toleranz_pdf_xml': 'Toleranz PDF ↔ XML (€)',
+  'pruefung.anlagegut_grenze_netto': 'Anlagegut-Hinweis über (€ netto)',
+  'pruefung.frist_bankaenderung_mail_tage': 'Rückblick Bankänderungs-Mails (Tage)',
+  'pruefung.dublette_gleicher_betrag_tage': 'Mögliche Dublette: Zeitraum (Tage)',
+  'pruefung.dublette_wiederkehrend_ab_anzahl': 'Keine Dubletten-Warnung ab (gleiche Beträge)',
+  'pruefung.wiederkehrend_ab_anzahl': 'Wiederkehrende Leistung ab (Rechnungen ohne Bestellung)',
+  'pruefung.wiederkehrend_zahlungsbedingungen': '… oder bei Zahlungsbedingung',
+  'aehnlichkeit.name_lieferant': 'Name ↔ Lieferantenstamm',
+  'aehnlichkeit.name_register': 'Name ↔ Handelsregister (nach Nummer)',
+  'aehnlichkeit.register_nach_firma': 'Firma ↔ Handelsregister (nach Name)',
+  'aehnlichkeit.name_historie': 'Name ↔ Absender im ArchivPlus',
+  'aehnlichkeit.artikel_bezeichnung': 'Rechnungsposition ↔ Bestellposition',
+  'aehnlichkeit.domain_imitat_max_abstand': 'Domain-Imitat: höchstens abweichende Zeichen',
+  'aehnlichkeit.domain_imitat_min_laenge': 'Domain-Imitat: Kern länger als (Zeichen)',
+  'dokument.ocr_dpi': 'Texterkennung (dpi)',
+  'dokument.seitenbild_dpi': 'Seitenbild für den Agenten (dpi)',
+};
+
+let D = null, ENTWURF = {}, BEFUND = {}, DARF = false;
+const gleich = (a, b) => JSON.stringify(Array.isArray(a) ? [...a].sort() : a) === JSON.stringify(Array.isArray(b) ? [...b].sort() : b);
+const zahl = v => typeof v === 'number' ? v.toLocaleString('de-DE', { maximumFractionDigits: 4 }) : v;
+function zeigeWert(f, v) {
+  if (v === false && f.typ === 'betrag_oder_aus') return 'aus';
+  if (typeof v === 'boolean') return v ? 'an' : 'aus';
+  if (Array.isArray(v)) return v.length ? v.join(', ') : '–';
+  return String(zahl(v));
+}
+
+async function laden() {
+  try { D = await api('/api/grenzwerte'); } catch (e) { fehlerZeigen(e); return; }
+  DARF = !!D.darf_aendern;
+  ENTWURF = Object.fromEntries(D.felder.map(f => [f.pfad, structuredClone(f.wirksam)]));
+  BEFUND = Object.fromEntries(D.befunde.map(b => [b.code, { ...b.wirksam }]));
+  $('#fehler').hidden = true;
+  $('#nur-lesen').hidden = DARF;
+  if (D.fehler_leitstand?.length) fehlerZeigen({ message: 'Gespeicherte Abweichungen sind ungültig, es gilt die Datei:', liste: D.fehler_leitstand });
+  zeichnen();
+}
+
+function fehlerZeigen(e) {
+  const box = $('#fehler'); box.hidden = false; box.replaceChildren(el('div', { text: e.message || String(e) }));
+  if (e.liste?.length) box.append(el('ul', {}, ...e.liste.map(t => el('li', { text: t }))));
+  box.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+}
+
+function zeichnen() {
+  const s = D.stand;
+  $('#datei').textContent = `konfiguration/${s.datei}`;
+  const n = Object.keys(s.leitstand_abweichungen || {}).length;
+  const env = Object.entries(s.env_abweichungen || {}).map(([k, v]) => `${k}=${v}`).join(', ');
+  $('#stand').replaceChildren(
+    el('div', {}, el('b', { text: 'Datei' }), el('span', { text: `${s.mandant} · Stand ${s.stand} · ${s.fingerabdruck}` })),
+    el('div', {}, el('b', { text: 'Im Leitstand geändert' }), el('span', { text: n ? `${n} ${n === 1 ? 'Wert' : 'Werte'}${s.leitstand_von ? ' · ' + s.leitstand_von : ''}${s.leitstand_geaendert_am ? ' · ' + new Date(s.leitstand_geaendert_am).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' }) : ''}` : 'nichts' })),
+    el('div', {}, el('b', { text: 'Variante aus der .env' }), el('span', { text: env || 'keine' })),
+    el('div', {}, el('b', { text: 'Wirksam (Fingerabdruck)' }), el('span', { text: `${s.fingerabdruck_wirksam} · Regelversion ${D.regelversion}` })),
+  );
+  const box = $('#abschnitte'); box.replaceChildren();
+  for (const [abschnitt, titel] of Object.entries(D.abschnitte)) {
+    const karte = el('section', { class: 'karte' }, el('h2', { text: titel }));
+    D.felder.filter(f => f.abschnitt === abschnitt).forEach(f => karte.append(feldZeile(f)));
+    box.append(karte);
+  }
+  befundeZeichnen();
+  leiste();
+}
+
+function quelleChip(quelle, env) {
+  if (quelle === 'leitstand') return el('span', { class: 'chip leitstand', text: 'im Leitstand geändert' });
+  if (quelle === 'env') return el('span', { class: 'chip env', text: `.env: ${env}` });
+  return null;
+}
+
+function feldZeile(f) {
+  const m = /^([A-Z]\d+)\s*\[(\w+)\]\s*/.exec(f.beschreibung || '');
+  const text = m ? f.beschreibung.slice(m[0].length) : f.beschreibung;
+  const geaendert = !gleich(ENTWURF[f.pfad], f.wirksam);
+  const zeile = el('div', { class: 'feld' + (geaendert ? ' geaendert' : ''), 'data-pfad': f.pfad });
+  const kopf = el('div', {},
+    el('div', { class: 'feld-name' }, NAMEN[f.pfad] || f.schluessel),
+    text ? el('div', { class: 'feld-text', text }) : null);
+  const meta = el('div', { class: 'feld-meta' },
+    m ? el('span', { class: 'chip', text: m[1] }) : null,
+    m ? el('span', { class: 'chip ' + m[2], text: m[2] }) : null,
+    quelleChip(f.quelle, f.env),
+    el('span', { text: `Datei: ${zeigeWert(f, f.datei)}` }));
+  const zurueck = !gleich(ENTWURF[f.pfad], f.basis) && DARF
+    ? el('button', { class: 'knopf klein-k', type: 'button', title: f.quelle === 'env' || f.env ? 'Auf Datei bzw. .env-Variante zurücksetzen' : 'Auf den Wert der Datei zurücksetzen' }, 'Zurücksetzen')
+    : null;
+  if (zurueck) zurueck.onclick = () => setzen(f.pfad, structuredClone(f.basis));
+  if (zurueck) meta.append(zurueck);
+  zeile.append(kopf, el('div', { class: 'feld-wert' }, eingabe(f), meta));
+  return zeile;
+}
+
+function setzen(pfad, wert) { ENTWURF[pfad] = wert; neuZeichnenFeld(pfad); leiste(); }
+function neuZeichnenFeld(pfad) {
+  const alt = document.querySelector(`.feld[data-pfad="${pfad}"]`);
+  const fokus = document.activeElement && alt?.contains(document.activeElement);
+  const neu = feldZeile(D.felder.find(f => f.pfad === pfad));
+  alt.replaceWith(neu);
+  if (fokus) neu.querySelector('input')?.focus();
+}
+
+function zahlEingabe(f, wert, beiAenderung) {
+  const ganz = f.typ === 'ganzzahl';
+  const i = el('input', { type: 'number', min: 0, step: ganz ? 1 : (f.typ === 'anteil' ? 0.01 : 0.01), max: f.typ === 'anteil' ? 1 : null,
+                          inputmode: ganz ? 'numeric' : 'decimal', disabled: !DARF, 'aria-label': NAMEN[f.pfad] || f.schluessel });
+  i.value = wert;
+  i.onchange = () => {
+    if (i.value === '') { i.value = wert; return; }
+    const v = ganz ? Math.round(Number(i.value)) : Number(i.value);
+    beiAenderung(v);
+  };
+  return i;
+}
+
+function eingabe(f) {
+  const w = ENTWURF[f.pfad];
+  if (['zahl', 'ganzzahl', 'anteil'].includes(f.typ)) return zahlEingabe(f, w, v => setzen(f.pfad, v));
+  if (f.typ === 'schalter') {
+    const c = el('input', { type: 'checkbox', disabled: !DARF }); c.checked = !!w;
+    c.onchange = () => setzen(f.pfad, c.checked);
+    return el('label', { class: 'schalter' }, c, el('span', { text: w ? 'an' : 'aus' }));
+  }
+  if (f.typ === 'betrag_oder_aus') {
+    const an = w !== false;
+    const c = el('input', { type: 'checkbox', disabled: !DARF }); c.checked = an;
+    c.onchange = () => setzen(f.pfad, c.checked ? (f.basis !== false ? f.basis : (f.datei !== false ? f.datei : 10000)) : false);
+    const box = el('div', { class: 'zeile' }, el('label', { class: 'schalter' }, c, el('span', { text: an ? 'an, über' : 'aus' })));
+    if (an) box.append(zahlEingabe({ ...f, typ: 'zahl' }, w, v => setzen(f.pfad, v)));
+    return box;
+  }
+  if (f.typ === 'wochentage') {
+    return el('div', { class: 'auswahl', role: 'group', 'aria-label': NAMEN[f.pfad] }, ...TAGE.map(t => {
+      const c = el('input', { type: 'checkbox', disabled: !DARF }); c.checked = w.includes(t);
+      c.onchange = () => {
+        const neu = TAGE.filter(x => x === t ? c.checked : w.includes(x));
+        if (!neu.length) { c.checked = true; meldung('Mindestens ein Zahlungslauf-Tag'); return; }
+        setzen(f.pfad, neu);
+      };
+      return el('label', {}, c, t[0].toUpperCase() + t.slice(1, 2));
+    }));
+  }
+  if (f.pfad === 'wege.verschaerfte_warnungen' || f.pfad === 'wege.verschaerfte_hinweise') {
+    const schwere = f.pfad.endsWith('warnungen') ? 'warnung' : 'info';
+    const codes = D.befunde.filter(b => BEFUND[b.code].schwere === schwere && b.kriterium || w.includes(b.code)).map(b => b.code);
+    return el('div', { class: 'auswahl', role: 'group', 'aria-label': NAMEN[f.pfad] }, ...codes.map(code => {
+      const c = el('input', { type: 'checkbox', disabled: !DARF }); c.checked = w.includes(code);
+      c.onchange = () => setzen(f.pfad, c.checked ? [...w, code].sort() : w.filter(x => x !== code));
+      return el('label', { title: D.befunde.find(b => b.code === code)?.titel || '' }, c, code);
+    }));
+  }
+  if (f.typ === 'liste_str') {
+    const i = el('input', { type: 'text', disabled: !DARF, spellcheck: 'false', 'aria-label': NAMEN[f.pfad] || f.schluessel });
+    i.value = w.join(', ');
+    i.onchange = () => setzen(f.pfad, i.value.split(',').map(x => x.trim().toUpperCase()).filter(Boolean));
+    return i;
+  }
+  return el('span', { text: zeigeWert(f, w) });
+}
+
+function befundeZeichnen() {
+  const filter = $('#befund-filter').value.trim().toLowerCase(), nur = $('#befund-nur').checked;
+  const zeilen = D.befunde.filter(b => (!filter || (b.code + ' ' + b.titel).toLowerCase().includes(filter))
+    && (!nur || b.quelle !== 'standard' || !gleich(BEFUND[b.code], b.wirksam))).map(b => {
+    const e = BEFUND[b.code];
+    const auswahl = (feld, werte) => {
+      const s = el('select', { disabled: !DARF, 'aria-label': `${feld} ${b.code}` }, ...werte.map(v => el('option', { value: v, text: v })));
+      s.value = e[feld];
+      s.onchange = () => { BEFUND[b.code] = { ...BEFUND[b.code], [feld]: s.value }; befundeZeichnen(); leiste(); };
+      return s;
+    };
+    const quelle = b.quelle === 'leitstand' ? el('span', { class: 'chip leitstand', text: 'Leitstand' })
+      : b.quelle === 'datei' ? el('span', { class: 'chip', text: 'Datei' }) : el('span', { class: 'klein', text: 'Standard' });
+    const zuruecksetzen = DARF && !gleich(e, b.basis) ? el('button', { class: 'knopf klein-k', type: 'button', title: `Standard: ${b.basis.schwere} / ${b.basis.empfehlung}` }, '↺') : null;
+    if (zuruecksetzen) zuruecksetzen.onclick = () => { BEFUND[b.code] = { ...b.basis }; befundeZeichnen(); leiste(); };
+    return el('tr', { class: gleich(e, b.wirksam) ? '' : 'geaendert' },
+      el('td', { class: 'code', text: b.code }), el('td', { text: b.titel }), el('td', { text: b.kriterium || '–' }),
+      el('td', {}, auswahl('schwere', SCHWEREN)), el('td', {}, auswahl('empfehlung', EMPFEHLUNGEN)),
+      el('td', {}, el('div', { class: 'zeile' }, quelle, zuruecksetzen)));
+  });
+  $('#befunde').replaceChildren(...(zeilen.length ? zeilen : [el('tr', {}, el('td', { colspan: 6, class: 'klein', text: 'Keine Treffer.' }))]));
+}
+
+function aenderungen() {
+  const felder = D.felder.filter(f => !gleich(ENTWURF[f.pfad], f.wirksam)).length;
+  const befunde = D.befunde.filter(b => !gleich(BEFUND[b.code], b.wirksam)).length;
+  return felder + befunde;
+}
+
+function leiste() {
+  const n = D ? aenderungen() : 0;
+  const leitstand = Object.keys(D?.stand.leitstand_abweichungen || {}).length;
+  $('#leiste').hidden = !DARF || (!n && !leitstand);
+  $('#leiste-text').textContent = n ? `${n} ${n === 1 ? 'Änderung' : 'Änderungen'} nicht gespeichert`
+    : `${leitstand} ${leitstand === 1 ? 'Wert weicht' : 'Werte weichen'} von der Datei ab`;
+  $('#verwerfen').textContent = n ? 'Verwerfen' : 'Alle auf Datei zurücksetzen';
+  $('#speichern').hidden = !n;
+}
+
+async function speichern(abweichungen) {
+  $('#speichern').disabled = $('#verwerfen').disabled = true;
+  try {
+    D = await api('/api/grenzwerte', { method: 'PUT', body: JSON.stringify({ abweichungen }) });
+    const n = D.geaendert?.length || 0;
+    meldung(n ? `Gespeichert (${n} ${n === 1 ? 'Wert' : 'Werte'}). Gilt ab der nächsten Prüfung.` : 'Gespeichert.');
+    await laden();
+  } catch (e) { fehlerZeigen(e); }
+  finally { $('#speichern').disabled = $('#verwerfen').disabled = false; }
+}
+
+$('#speichern').onclick = () => {
+  const abw = {};
+  D.felder.forEach(f => { if (!gleich(ENTWURF[f.pfad], f.basis)) abw[f.pfad] = ENTWURF[f.pfad]; });
+  D.befunde.forEach(b => { if (!gleich(BEFUND[b.code], b.basis)) abw[`befund_regeln.${b.code}`] = BEFUND[b.code]; });
+  speichern(abw);
+};
+$('#verwerfen').onclick = () => {
+  if (aenderungen()) { laden(); return; }
+  if (confirm('Alle im Leitstand geänderten Grenzwerte auf die Werte der Datei zurücksetzen?')) speichern({});
+};
+$('#befund-filter').oninput = befundeZeichnen;
+$('#befund-nur').onchange = befundeZeichnen;
+addEventListener('beforeunload', e => { if (D && aenderungen()) { e.preventDefault(); e.returnValue = ''; } });
+laden();
+</script>
+</body>
+</html>

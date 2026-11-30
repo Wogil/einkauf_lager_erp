@@ -15,10 +15,11 @@ from urllib.parse import quote
 
 from fastapi import Body, Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, Response
+from starlette.concurrency import run_in_threadpool
 from mcp.server.fastmcp import FastMCP, Image
 from mcp.server.transport_security import TransportSecuritySettings
 
-from . import benachrichtigung, config, db, mehrstufig, modus, nur_agent, regeln, unterlagen, weg
+from . import benachrichtigung, config, db, grenzwerte, mehrstufig, modus, nur_agent, regeln, unterlagen, weg
 from . import vorgang as vg
 from . import werkzeuge as wz
 
@@ -89,8 +90,18 @@ def speichere_vorschlag(rechnung_id: str, entscheidung: str, begruendungen: list
     entscheidung: 'freigeben' | 'klaeren' | 'ablehnen'.
     begruendungen: Liste von {"text": "...", "beleg": "Rechnung X", "bezug": "Bestellung/Wareneingang/Vereinbarung", "betrag": 123.45}
     – bei klären/ablehnen mindestens eine. zusammenfassung: 1–2 Sätze für die zuständige Person.
-    Kontierung, Freigabestufe und Skonto werden aus der Regelprüfung übernommen und können nicht geändert werden."""
-    return _j(vg.speichere_vorschlag(rechnung_id, entscheidung, begruendungen, zusammenfassung, "agent", srw_job_id))
+    Kontierung, Freigabestufe und Skonto werden aus der Regelprüfung übernommen und können nicht geändert werden.
+    Der Vorschlag ist nie milder als der Regelvorschlag aus pruefe_rechnung; ein milderer wird angehoben
+    (Rückgabe `angehoben_von`), deine Begründungen bleiben als Einwand erhalten."""
+    return _j(vg.speichere_vorschlag(rechnung_id, entscheidung, begruendungen, zusammenfassung, "agent", srw_job_id,
+                                     nie_milder_als_regeln=config.SRW_NIE_MILDER_ALS_REGELN))
+
+
+@mcp.tool(name="grenzwerte")
+def grenzwerte_werkzeug() -> dict:
+    """Grenzwerte und Regeln dieses Unternehmens (Freigabegrenzen, Preistoleranz, Fristen, verschärfte Warnungen,
+    Grenze für die Agentenprüfung) mit Stand der Konfiguration. Nur lesen – die Regelprüfung wendet sie bereits an."""
+    return _j(konfiguration_anzeige())
 
 
 # =========================================================================== FastAPI
@@ -139,6 +150,8 @@ async def token_pruefen(request: Request, call_next):
                   f"Anführungszeichen={token[:1] in QUOTES}, Header-Namen={sorted(request.headers.keys())}, "
                   f"Client={request.headers.get('user-agent', '?')[:60]!r}", flush=True)
             return JSONResponse({"detail": "Nicht angemeldet"}, status_code=401)
+        # Im Leitstand geänderte Grenzwerte übernehmen (eine kleine Abfrage, nur bei Änderung wird neu angewendet)
+        await run_in_threadpool(grenzwerte.aktualisieren)
     return await call_next(request)
 
 
@@ -170,7 +183,7 @@ app.add_middleware(TokenAusUrl)  # zuletzt hinzugefügt = läuft zuerst, vor tok
 @app.get("/health")
 def health():
     db.eins("SELECT 1")
-    return {"status": "ok", "regelversion": config.REGELVERSION}
+    return {"status": "ok", "regelversion": config.REGELVERSION, "konfiguration": config.KONFIGURATION}
 
 
 @app.post("/api/eingang")
@@ -296,6 +309,36 @@ def unterlage(r: str, a: str, t: str):
     except KeyError:
         raise HTTPException(404, "Unterlage nicht vorhanden")
     return Response(daten, media_type=mime, headers={"Content-Disposition": f"inline; filename*=UTF-8''{quote(dateiname)}"})
+
+
+def konfiguration_anzeige() -> dict:
+    """Wirksame Konfiguration (Datei + Varianten aus der .env), ohne Betriebswerte wie Token oder URLs."""
+    k = config.K
+    return {"stand": config.KONFIGURATION, "regelversion": config.REGELVERSION,
+            "wirksam": {"grenze_sachbearbeitung": config.GRENZE_SACHBEARBEITUNG,
+                        "grenze_abteilungsleitung": config.GRENZE_ABTEILUNGSLEITUNG,
+                        "agent_pruefung_ab_brutto": config.AGENT_PRUEFUNG_AB_BRUTTO,
+                        "preis_toleranz_rechnung": config.PREIS_TOLERANZ_RECHNUNG,
+                        "preis_toleranz_nur_mehrpreise": True},
+            **{abschnitt: k[abschnitt] for abschnitt in ("unternehmen", "freigabe", "wege", "pruefung", "aehnlichkeit",
+                                                         "muster", "dokument", "befund_regeln")}}
+
+
+@app.get("/api/konfiguration")
+def konfiguration_lesen():
+    """Wirksame Grenzwerte und Regeln mit Stand und Fingerabdruck der Konfigurationsdatei, dazu je änderbarem Feld
+    Datei-, Grundlage- und wirksamer Wert (für das Fenster „Grenzwerte“ im Leitstand)."""
+    return {**konfiguration_anzeige(), **grenzwerte.uebersicht()}
+
+
+@app.put("/api/konfiguration/abweichungen")
+def konfiguration_aendern(daten: dict = Body(...)):
+    """Abweichungen von der Datei speichern (ersetzt den bisherigen Stand; {} = alles auf die Datei zurück).
+    Body: {"abweichungen": {"freigabe.grenze_sachbearbeitung": 5000, "befund_regeln.CODE": {...}}, "von": "name"}"""
+    fehler = grenzwerte.speichern(daten.get("abweichungen") or {}, daten.get("von"))
+    if fehler:
+        raise HTTPException(400, {"fehler": fehler})
+    return {**konfiguration_anzeige(), **grenzwerte.uebersicht()}
 
 
 @app.get("/api/regeln")

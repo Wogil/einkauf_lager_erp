@@ -30,6 +30,7 @@ Nichts wird automatisch gebucht oder bezahlt.
 | `pruefdienst/` | Python (FastAPI): Mail/PDF/XRechnung/ZUGFeRD/Scan lesen, Prüfregeln, MCP-Server für SRW, Ergebnis-Mail |
 | `n8n/workflows/` | Workflow „Rechnungseingang“ und „Entscheidung aus Mail“ (werden beim Start importiert) |
 | `srw/` | Expert-Konfiguration „Rechnungsprüfer“ und Connector-Definition für den Prüfdienst |
+| `konfiguration/` | Grenzwerte und unternehmensspezifische Regeln je Unternehmen (`vosskamp.toml`), siehe „Grenzwerte und Konfiguration“ |
 | `scripts/replay_eml.py` | Spielt `.eml`-Dateien so ein, als kämen sie gerade an |
 
 Der Stack erwartet, dass er **im Szenario-Ordner** liegt (neben `companies/` und `world/`).
@@ -101,13 +102,15 @@ daraus zusammen mit dem Lösungsschlüssel berechnet. `exports/` wird nicht eing
 - **`srw`** – n8n startet pro Vorgang einen SRW-Job. Der Agent nutzt die MCP-Tools, bewertet die Befunde,
   löst Unklarheiten (z. B. Scans) und speichert den Vorschlag. Speichert der Agent nichts (Fehler, Timeout),
   greift automatisch die Regelprüfung als Rückfallebene – die Buchhaltung bekommt in jedem Fall eine Mail.
+  Ein Vorschlag, der milder ist als der Regelvorschlag, wird beim Speichern auf den Regelvorschlag angehoben
+  (`srw_nie_milder_als_regeln`, Kriterienkatalog Abschnitt 4); der Einwand des Agenten bleibt als Begründung stehen.
 - **`mehrstufig`** – Kriterienkatalog (Issue #43): die Regelprüfung (B1) prüft jede Rechnung, daraus folgt der Weg
   (`pruefdienst/app/weg.py`). n8n ruft nur `POST /api/vorgang/{id}/mehrstufig` auf, die Weiche liegt im Prüfdienst.
 
   | Befunde | Weg | Ablauf |
   |---|---|---|
-  | mind. ein `kritisch` oder ein Code aus `VERSCHAERFTE_WARNUNGEN` (`config.py`) | **C** Eskalation | ohne Agent, Mail zuerst an die Kreditorenbuchhaltung |
-  | sonst mind. eine `warnung` | **B** Prüffall | Agent (`agent.py`) prüft vertieft und belegt mit Quellen, danach prüft B1 **erneut**: keine Warnung mehr → B „aufgelöst“, sonst C (Kriterium C11) |
+  | mind. ein `kritisch` oder ein Code aus `verschaerfte_warnungen` (Konfiguration) | **C** Eskalation | ohne Agent, Mail zuerst an die Kreditorenbuchhaltung |
+  | sonst mind. eine `warnung` oder Brutto über `agent_pruefung_ab_brutto` (B7) | **B** Prüffall | Agent (`agent.py`) prüft vertieft und belegt mit Quellen, danach prüft B1 **erneut**: keine Warnung mehr → B „aufgelöst“, sonst C (Kriterium C11) |
   | nur `info` oder nichts | **A** Standardfall | ohne Agent, Mail an die Freigabestufe |
 
   Der Agent entscheidet nie milder als die Regeln: Er hat nur lesende Werkzeuge (dieselben Funktionen wie die
@@ -119,7 +122,37 @@ daraus zusammen mit dem Lösungsschlüssel berechnet. `exports/` wird nicht eing
   `agent_einstellung` (Modell, Denkmodus, Werkzeugaufrufe, Fehler) in `app.vorschlag`.
 
 Bestehende Datenbank: Die neuen Spalten legt der Prüfdienst beim Start an (`db/migrations/*.sql`, idempotent).
-Unit-Tests der Weiche: `python3 -m unittest discover -s tests -p 'test_*.py'`
+Unit-Tests der Weiche und der Konfiguration: `python3 -m unittest discover -s tests -p 'test_*.py'`
+
+## Grenzwerte und Konfiguration
+
+Unternehmensspezifische Werte stehen nicht im Code, sondern in **`konfiguration/<mandant>.toml`** (für Voßkamp
+`vosskamp.toml`): Freigabegrenzen und Zuständige, Zahlungsläufe und Fristen, Grenze für die Agentenprüfung (B7),
+verschärfte Warnungen, Preis- und Rechentoleranzen, Dubletten- und Ähnlichkeitsschwellen, Zuschlags- und
+Anweisungsmuster, Auflösung der Texterkennung sowie abweichende Schwere je Befundcode (`[befund_regeln]`).
+Herkunft und Begründung jedes Werts: Kommentar in der Datei und `docs/evaluation/grenzwerte_fall08.md`
+(Nummern G…, S…, W…). Mit `[entwurf]` markierte Werte sind im Code entstanden und nicht aus den Unterlagen belegt.
+
+- **Im Leitstand ändern (Reiter „Grenzwerte“):** Freigabe und Fristen, Wege A/B/C, Prüfschwellen, Ähnlichkeit,
+  Dokumente und die Schwere je Befundcode. Gespeichert wird nur die Abweichung von der Datei (`app.einstellung`,
+  Schlüssel `grenzwerte`); sie gilt ab der nächsten Prüfung, ohne Neustart. Ändern dürfen nur Admins, jede Änderung
+  steht mit Vorher/Nachher im Aktivitätsprotokoll. Der Prüfdienst prüft die Werte genauso streng wie die Datei.
+  Reihenfolge: Datei < `.env`-Variante < Leitstand. „Alle auf Datei zurücksetzen“ löscht die Abweichungen.
+- **In der Datei ändern:** bearbeiten, `stand` hochzählen, `docker compose restart pruefdienst`. Unternehmensangaben,
+  Zuständige und Suchmuster gibt es nur hier. Ein anderes Unternehmen bekommt eine eigene Datei und
+  `KONFIGURATION=<mandant>` in der `.env`.
+- **Prüfung beim Start:** Fehlt ein Schlüssel, ist einer unbekannt (Tippfehler) oder passt ein Typ nicht, startet der
+  Prüfdienst nicht und nennt die Stelle. Ebenso, wenn `[befund_regeln]` oder die verschärften Codes nicht zur
+  Weiche A/B/C passen.
+- **Nachvollziehbar:** Jede Prüfung speichert Mandant, Stand und Fingerabdruck der Datei sowie den Fingerabdruck der
+  wirksamen Werte (`app.rechnung.pruefung → konfiguration`, Spalte `konfiguration` im KPI-Export). Varianten aus der
+  `.env` und Änderungen im Leitstand stehen dort unter `env_abweichungen` bzw. `leitstand_abweichungen`.
+- **Varianten für die Evaluation** ohne Dateiänderung: `GRENZE_SACHBEARBEITUNG=5000` und
+  `AGENT_PRUEFUNG_AB_BRUTTO=<Betrag>` bzw. `=aus` in der `.env` (leer = Wert aus der Datei).
+- **Schnittstellen:** `GET /api/konfiguration`, `PUT /api/konfiguration/abweichungen` (Token wie für n8n); für SRW das
+  MCP-Tool `grenzwerte()`.
+
+Betriebswerte (Pfade, Token, URLs, Modell, Zeitlimits des Agenten) bleiben in der `.env`.
 
 ## Sprachmodelle und Modellvergleich
 

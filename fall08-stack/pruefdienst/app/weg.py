@@ -65,6 +65,30 @@ KRITERIUM_TEXT: dict[str, str] = {
 WEG_TEXT = {"A": "Standardfall", "B": "Prüffall", "C": "Eskalation"}
 
 
+def konfiguration_pruefen(regel_tabelle: dict | None = None, warnungen: set | None = None,
+                          hinweise: set | None = None) -> list[str]:
+    """Passt die Konfiguration zur Weiche? Jeder beanstandende Code (auch nach [befund_regeln]) braucht ein
+    Kriterium, verschärfte Codes müssen existieren und die passende Schwere haben. Ohne Argumente: aktueller Stand."""
+    tab = regeln.REGELN if regel_tabelle is None else regel_tabelle
+    fehler = [f"{c}: Schwere „{s}“ (Konfiguration [befund_regeln]), aber kein Kriterium in weg.KRITERIUM"
+              for c, (s, _, _) in tab.items() if s != "info" and c not in KRITERIUM]
+    for liste, name, schwere in ((config.VERSCHAERFTE_WARNUNGEN if warnungen is None else warnungen, "verschaerfte_warnungen", "warnung"),
+                                 (config.VERSCHAERFTE_HINWEISE if hinweise is None else hinweise, "verschaerfte_hinweise", "info")):
+        for c in sorted(liste):
+            if c not in tab:
+                fehler.append(f"[wege] {name}: unbekannter Befundcode {c}")
+            elif tab[c][0] != schwere:
+                fehler.append(f"[wege] {name}: {c} hat Schwere „{tab[c][0]}“, erwartet „{schwere}“")
+            elif c not in KRITERIUM:
+                fehler.append(f"[wege] {name}: {c} hat kein Kriterium in weg.KRITERIUM")
+    return fehler
+
+
+_fehler = konfiguration_pruefen()
+if _fehler:
+    raise ValueError("Konfiguration passt nicht zur Weiche A/B/C:\n  " + "\n  ".join(_fehler))
+
+
 def _nr(kriterium: str) -> tuple[str, int]:
     return kriterium[0], int(kriterium[1:])
 
@@ -137,6 +161,11 @@ def weg_nach_agent(weg_vorher: dict, befunde_nachher: list[dict], agent_ergebnis
 def strengste(*entscheidungen: str) -> str:
     """Die strengste Empfehlung (freigeben < klaeren < ablehnen)."""
     return max(entscheidungen, key=lambda e: regeln.STUFE[e])
+
+
+def nie_milder(entscheidung: str, regel: str) -> str:
+    """W7 (Katalog Abschnitt 4): Vorschlag eines Agenten nie milder als der Regelvorschlag."""
+    return strengste(entscheidung, regel)
 
 
 def entscheidung_nach_agent(regel_vorher: str, regel_nachher: str, ergebnis: dict) -> str:

@@ -128,6 +128,26 @@ freigabe_vorlauf_tage: 1               # im Code gesetzt, nicht belegt
 - Ob der Branch `feature/kpi-export` weitere Schwellen enthält (Klon enthält ihn nicht).
 - Ob Emin die Katalognamen oder die vorhandenen Namen in Großbuchstaben bevorzugt.
 
+## 8. Einbau (Nachtrag 30.11.2026, Issue #76)
+
+Eingebaut auf Grundlage des mehrstufigen Stands (Weiche A/B/C in `pruefdienst/app/weg.py`). Die Zeilennummern in den Abschnitten 2 bis 4 beziehen sich auf den älteren Stand. Die Werte stehen jetzt in [`fall08-stack/konfiguration/vosskamp.toml`](../../fall08-stack/konfiguration/vosskamp.toml). Jeder Wert trägt dort seine Nummer aus diesem Dokument und eine Markierung `[belegt]`, `[entwurf]` oder `[technik]`. Der Prüfdienst prüft die Datei beim Start und speichert Stand und Fingerabdruck mit jeder Prüfung.
+
+**In der Datei:** G1–G9, G11, G13 · S1 (als Abweichungen in `[befund_regeln]`), S2–S14, S17 · `verschaerfte_hinweise` (W3) · `srw_nie_milder_als_regeln` (W7) · Unternehmensangaben (eigene Firma, Domain, falsche Empfänger). Namen wie in Abschnitt 6 vorgeschlagen. Bei den Ähnlichkeitsschwellen entfällt das Präfix `schwelle_`, weil sie im Abschnitt `[aehnlichkeit]` stehen.
+
+**Im Leitstand änderbar** (Reiter „Grenzwerte“, gilt ab der nächsten Prüfung): alle Werte aus den Abschnitten Freigabe (ohne Zuständige), Wege, Prüfschwellen, Ähnlichkeit, Dokumente sowie Schwere und Empfehlung je Befundcode. Damit lassen sich Varianten wie 5.000 € oder B7 aus ohne Codeänderung und ohne Neustart evaluieren. Gespeichert wird nur die Abweichung zur Datei, sie steht mit jeder Prüfung im Ergebnis.
+
+**Nicht in der Datei:** G10 und G12 (Funktion gibt es noch nicht, ein Schlüssel ohne Wirkung wäre irreführend) · S15, S16 und T6 (wie in Abschnitt 3 und 4 vorgeschlagen) · T1–T4 (Betrieb, bleiben in der `.env` oder im Leitstand) · T5.
+
+| Nr. | Umgang beim Einbau |
+|---|---|
+| W1, W2, W8 | erledigt: Weiche A/B/C mit `agent_pruefung_ab_brutto` (Vergleich „>“) und `verschaerfte_warnungen` aus der Datei. Auch der KPI-Export liest beide jetzt aus dem laufenden Prüfdienst statt aus eigenen Konstanten |
+| W5 | unverändert: Es zählen nur Mehrpreise, Unterschreitungen sind der Hinweis `PREIS_UNTER_REFERENZ`. Steht so im Kommentar zu `preis_toleranz_rechnung`. **Bestätigung offen** |
+| W7 | erledigt: Der SRW-Prompt verlangt „nie milder“. Zusätzlich hebt `speichere_vorschlag` (MCP) einen milderen Vorschlag auf den Regelvorschlag an und hängt die Begründung `REGEL_NIE_MILDER` an. Schalter `srw_nie_milder_als_regeln`. Im mehrstufigen Ansatz galt das schon, C1 (nur Agent) bleibt bewusst ohne |
+| W9 | erledigt: Kopfkommentar `config.py` trennt Betrieb (`.env`) und Grenzwerte (Datei) |
+| W3, W4, W6, W10, W11 | unverändert. W3 ist ohne Codeänderung testbar über `[befund_regeln]` oder `verschaerfte_hinweise` |
+
+**Noch zu bestätigen (Entwurfsentscheidung oder Testwert, in der Datei `[entwurf]`):** S4 45 Tage, S5 und S6 je 3, G8 4 Tage, G9 1 Tag, S9–S12 (0,88 / 0,80 / 0,90 / 0,85 / 0,85, Levenshtein 3, Mindestlänge 5), G11 1.000 €.
+
 ## KI-Kennzeichnung
 
 Diese Datei wurde mit Claude Code (Anthropic) erstellt: Auswertung des Repo-Klons (nur lesend), des Kriterienkatalogs und der Fallunterlagen sowie Entwurf der Tabellen. Alle Zeilennummern und Zitate sind gegen die Quellen geprüft; die Einordnung (anpassbar ja/nein) ist ein Vorschlag und von Betül zu prüfen.

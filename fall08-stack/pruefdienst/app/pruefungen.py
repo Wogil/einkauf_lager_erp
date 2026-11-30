@@ -70,7 +70,7 @@ def pruefe(extrakt: dict, vorgang: dict, pdf_extrakt: dict | None = None) -> dic
         reg_eintrag = sd.register_nach_firma(L["name"])
         if not reg_eintrag and reg_rechnung:
             treffer = sd.register_nach_nummer(reg_rechnung["art"], reg_rechnung["nummer"], reg_rechnung.get("gericht"))
-            reg_eintrag = next((t for t in treffer if sd.aehnlich(t["firma"], L["name"]) >= 0.8), None)
+            reg_eintrag = next((t for t in treffer if sd.aehnlich(t["firma"], L["name"]) >= config.SCHWELLE_NAME_REGISTER), None)
 
     if not lief:
         if reg_eintrag:
@@ -182,7 +182,7 @@ def pruefe(extrakt: dict, vorgang: dict, pdf_extrakt: dict | None = None) -> dic
     rechen = []
     if pos and netto is not None:
         summe = round(sum(p.get("betrag") or 0 for p in pos), 2)
-        if abs(summe - netto) > 0.05:
+        if abs(summe - netto) > config.RECHEN_TOLERANZ_POSITION:
             text_summe = f"Summe der gelesenen Positionen {_eur(summe)} ≠ Nettobetrag {_eur(netto)}"
             if extrakt["format"].startswith("pdf"):
                 # Bei PDF/Scan ist das meist ein Lesefehler (umbrochene Zeilen), kein Rechenfehler des Lieferanten
@@ -193,12 +193,12 @@ def pruefe(extrakt: dict, vorgang: dict, pdf_extrakt: dict | None = None) -> dic
                 rechen.append(text_summe)
     for p in pos:
         if p.get("menge") and p.get("einzelpreis") is not None and p.get("betrag") is not None:
-            if abs(round(p["menge"] * p["einzelpreis"], 2) - p["betrag"]) > 0.05:
+            if abs(round(p["menge"] * p["einzelpreis"], 2) - p["betrag"]) > config.RECHEN_TOLERANZ_POSITION:
                 rechen.append(f"Pos. {p['pos']}: {p['menge']:g} × {_eur(p['einzelpreis'])} ≠ {_eur(p['betrag'])}")
-    if None not in (netto, ust, brutto) and abs(netto + ust - brutto) > 0.02:
+    if None not in (netto, ust, brutto) and abs(netto + ust - brutto) > config.RECHEN_TOLERANZ_SUMME:
         rechen.append(f"Netto {_eur(netto)} + USt {_eur(ust)} ≠ Brutto {_eur(brutto)}")
     if None not in (netto, ust) and extrakt.get("ust_satz"):
-        if abs(round(netto * extrakt["ust_satz"] / 100, 2) - ust) > 0.05:
+        if abs(round(netto * extrakt["ust_satz"] / 100, 2) - ust) > config.RECHEN_TOLERANZ_POSITION:
             rechen.append(f"USt {_eur(ust)} ≠ {extrakt['ust_satz']:g} % von {_eur(netto)}")
     if rechen:
         befunde.append(_befund("RECHNERISCH_FALSCH", "; ".join(rechen) + ".", beleg))
@@ -211,7 +211,7 @@ def pruefe(extrakt: dict, vorgang: dict, pdf_extrakt: dict | None = None) -> dic
         wid = []
         for feld, label in (("rechnungsnr", "Rechnungsnummer"), ("brutto", "Bruttobetrag")):
             a, b = extrakt.get(feld), pdf_extrakt.get(feld)
-            if a is not None and b is not None and (sd.norm_rnr(str(a)) != sd.norm_rnr(str(b)) if feld == "rechnungsnr" else abs(a - b) > 0.01):
+            if a is not None and b is not None and (sd.norm_rnr(str(a)) != sd.norm_rnr(str(b)) if feld == "rechnungsnr" else abs(a - b) > config.RECHEN_TOLERANZ_PDF_XML):
                 wid.append(f"{label}: XML {a}, PDF {b}")
         a, b = extrakt["lieferant"].get("iban"), pdf_extrakt["lieferant"].get("iban")
         if a and b and a != b:
@@ -253,7 +253,7 @@ def pruefe(extrakt: dict, vorgang: dict, pdf_extrakt: dict | None = None) -> dic
                 befunde.append(_befund("KORREKTUR_ERSETZT", f"{rnr} ersetzt {ersetzt}" + (f" (Original: {orig[0].get('status')})." if orig else "."), beleg, f"Rechnung {ersetzt}"))
     if zuordnung["lieferanten_nr"] and brutto and not any(b["code"] == "DUBLETTE" for b in befunde):
         gleich = sd.gleicher_betrag(zuordnung["lieferanten_nr"], brutto, rnr, stichtag)
-        if gleich and sd.anzahl_gleicher_betraege(zuordnung["lieferanten_nr"], brutto) < 3:
+        if gleich and sd.anzahl_gleicher_betraege(zuordnung["lieferanten_nr"], brutto) < config.DUBLETTE_WIEDERKEHREND_AB_ANZAHL:
             g = gleich[0]
             befunde.append(_befund("MOEGLICHE_DUBLETTE",
                                    f"Am {g['eingangsdatum']:%d.%m.%Y} wurde bereits {_eur(float(g['brutto']))} mit Rechnung {g['rechnungsnr_lieferant']} berechnet ({g['er_nr']}).",
@@ -269,7 +269,8 @@ def pruefe(extrakt: dict, vorgang: dict, pdf_extrakt: dict | None = None) -> dic
         if not bezug or not sd.fruehere_rechnungen(zuordnung["lieferanten_nr"], zuordnung["lieferant"], bezug, stichtag + timedelta(days=1)):
             befunde.append(_befund("GUTSCHRIFT_OHNE_BEZUG", "Gutschrift nennt keine bekannte Ursprungsrechnung. Mit welcher offenen Rechnung verrechnen?", beleg, "Prüfliste Punkt 10", brutto))
     elif not extrakt.get("bestellnr"):
-        if lief and (lief.get("zb_code") == "LZ05" or sd.rechnungen_ohne_bestellung(lief["lieferanten_nr"], stichtag) >= 3):
+        if lief and (lief.get("zb_code") in config.WIEDERKEHREND_ZAHLUNGSBEDINGUNGEN
+                     or sd.rechnungen_ohne_bestellung(lief["lieferanten_nr"], stichtag) >= config.WIEDERKEHREND_AB_ANZAHL):
             befunde.append(_befund("WIEDERKEHRENDE_LEISTUNG", f"{lief['name']} rechnet üblicherweise ohne Bestellung ab ({lief.get('warengruppe')}).", beleg))
         else:
             befunde.append(_befund("BESTELLUNG_FEHLT", "Die Rechnung nennt keine Bestellnummer. Freigaberichtlinie: Rückfrage beim Besteller, Freigabe nach Bestätigung.", beleg, None, brutto))
@@ -353,11 +354,12 @@ def pruefe(extrakt: dict, vorgang: dict, pdf_extrakt: dict | None = None) -> dic
     freigabe = _freigabe(brutto, best, lief, kontierung, stichtag)
     skonto = _skonto(extrakt, lief, stichtag, befunde, beleg)
 
-    if lief and best is None and netto and netto > 800 and kontierung and kontierung[0]["sachkonto"] not in ("5100", "5400"):
-        befunde.append(_befund("ANLAGEGUT_HINWEIS", "Nicht-Material über 800 € netto – ggf. Anlagegut (Frau Kötter informieren).", beleg, "Kontierungsleitfaden"))
+    if lief and best is None and netto and netto > config.ANLAGEGUT_GRENZE_NETTO and kontierung and kontierung[0]["sachkonto"] not in ("5100", "5400"):
+        befunde.append(_befund("ANLAGEGUT_HINWEIS", f"Nicht-Material über {config.ANLAGEGUT_GRENZE_NETTO:g} € netto – ggf. Anlagegut (Frau Kötter informieren).", beleg, "Kontierungsleitfaden"))
 
     return {
         "regelversion": config.REGELVERSION,
+        "konfiguration": config.KONFIGURATION,
         "stichtag": stichtag.isoformat(),
         "zuordnung": zuordnung,
         "positionsabgleich": positionsabgleich,
@@ -387,7 +389,7 @@ def _passende_bestellposition(p: dict, frei: list[dict]) -> dict | None:
         a = sd.aehnlich(p.get("bezeichnung"), bp["bezeichnung"])
         if a > wert:
             best, wert = bp, a
-    return best if wert >= 0.85 else None
+    return best if wert >= config.SCHWELLE_ARTIKEL_BEZEICHNUNG else None
 
 
 def _kontierung(extrakt: dict, lief: dict | None, best: dict | None, abgleich: list[dict]) -> list[dict]:
@@ -430,7 +432,7 @@ def _freigabe(brutto: float | None, best: dict | None, lief: dict | None, kontie
             kst = (best or {}).get("kostenstelle") or (kontierung[0]["kostenstelle"] if kontierung else None)
             k = sd.kostenstelle(kst)
             abt = k["abteilung"] if k and k.get("abteilung") else "FI"
-        stufe, nr = f"Abteilungsleitung ({abt})", regeln.ABTEILUNGSLEITUNG.get(abt, "10012")
+        stufe, nr = f"Abteilungsleitung ({abt})", regeln.ABTEILUNGSLEITUNG.get(abt, regeln.ABTEILUNGSLEITUNG_ERSATZ)
     else:
         stufe, nr = "Kaufmännische Geschäftsführung", regeln.GF_KAUFMAENNISCH[-1][0]
         for pnr, von, bis in regeln.GF_KAUFMAENNISCH:
@@ -463,12 +465,12 @@ def _skonto(extrakt: dict, lief: dict | None, stichtag: date, befunde: list[dict
     lauf = bis
     while lauf.weekday() not in config.ZAHLUNGSLAUF_TAGE:
         lauf -= timedelta(days=1)
-    freigabe_bis = lauf - timedelta(days=1)
+    freigabe_bis = lauf - timedelta(days=config.FREIGABE_VORLAUF_TAGE)
     while freigabe_bis.weekday() >= 5:
         freigabe_bis -= timedelta(days=1)
     betrag = round(abs(extrakt.get("brutto") or 0) * pct / 100, 2)
     rest = (lauf - stichtag).days
-    if 0 <= rest <= 4:
+    if 0 <= rest <= config.SKONTO_KNAPP_TAGE:
         befunde.append(_befund("SKONTO_FRIST_KNAPP", f"Skonto {_eur(betrag)} nur bei Zahlung im Lauf am {lauf:%d.%m.%Y}; Freigabe bis {freigabe_bis:%d.%m.%Y}.", beleg, None, betrag))
     return {"moeglich": True, "prozent": pct, "tage": tage, "betrag": betrag, "skonto_bis": bis.isoformat(),
             "letzter_zahlungslauf": lauf.isoformat(), "freigabe_spaetestens": freigabe_bis.isoformat(),

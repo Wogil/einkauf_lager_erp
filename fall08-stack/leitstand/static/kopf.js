@@ -7,6 +7,7 @@
       {id: 'durchlauf', href: '/#durchlauf', text: 'Durchlauf'},
       {id: 'vergleich', href: '/#vergleich', text: 'Musterlösung'},
       {id: 'ki', href: '/#ki', text: 'KI-Anfragen'},
+      {id: 'grenzwerte', href: '/grenzwerte', text: 'Grenzwerte'},
     ]},
     {name: 'KI-Modelle', reiter: [
       {id: 'benchmark', href: '/benchmark', text: 'Modellvergleich'},
@@ -72,6 +73,7 @@
     const p = location.pathname.replace(/\/+$/, '');
     if (p === '/benchmark') return 'benchmark';
     if (p === '/modelle') return 'modelle';
+    if (p === '/grenzwerte') return 'grenzwerte';
     return (location.hash.slice(1).split('/')[0]) || 'durchlauf';
   }
 

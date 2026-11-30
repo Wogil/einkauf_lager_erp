@@ -54,8 +54,11 @@ services:
       MIGRATION_DIR: /migrations
       PRUEFMODUS: ${PRUEFMODUS}
       UNTERLAGEN_ANHAENGEN: ${UNTERLAGEN_ANHAENGEN:-true}
-      GRENZE_SACHBEARBEITUNG: ${GRENZE_SACHBEARBEITUNG:-1000.00}
-      AGENT_PRUEFUNG_AB_BRUTTO: ${AGENT_PRUEFUNG_AB_BRUTTO-10000.00}   # B7; leer gesetzt = aus (daher "-" statt ":-")
+      # Grenzwerte: konfiguration/<mandant>.toml. Die zwei Werte darunter nur als Variante für einen Evaluationslauf
+      # (leer = Wert aus der Datei)
+      KONFIGURATION_DATEI: /konfiguration/${KONFIGURATION:-vosskamp}.toml
+      GRENZE_SACHBEARBEITUNG: ${GRENZE_SACHBEARBEITUNG:-}
+      AGENT_PRUEFUNG_AB_BRUTTO: ${AGENT_PRUEFUNG_AB_BRUTTO:-}   # Betrag oder "aus"
       # Agent (B1 hybrid, C1) – Standard: über den zentralen LLM-Proxy (llm-proxy/config.yaml)
       AGENT_ANBIETER: ${AGENT_ANBIETER:-litellm}
       AGENT_BASE_URL: ${AGENT_BASE_URL:-http://llm-proxy:4000/v1}
@@ -70,6 +73,8 @@ services:
     volumes:
       - dokumente:/data/dokumente
       - ./db/migrations:/migrations:ro
+      # Grenzwerte und unternehmensspezifische Regeln (nach Änderung: docker compose restart pruefdienst)
+      - ./konfiguration:/konfiguration:ro
       # Preisvereinbarungen des Einkaufs (PDF) – Anhang in der Ergebnis-Mail
       - ${FALL08_DATEN}/companies/a_vosskamp/share/S/Einkauf/Preisvereinbarungen:/seed/preisvereinbarungen:ro
       - ${FALL08_DATEN}/world/register:/seed/register:ro
@@ -143,6 +148,9 @@ services:
       N8N_INTERN: http://n8n:5678
       MAILPIT_INTERN: http://mailpit:8025
       EML_DIR: /eml/INBOX
+      # Reiter „Grenzwerte“: liest und ändert die Grenzwerte über die API des Prüfdienstes
+      PRUEFDIENST_INTERN: http://pruefdienst:8000
+      PRUEFDIENST_TOKEN: ${PRUEFDIENST_TOKEN}
       N8N_PUBLIC_URL: ${N8N_PUBLIC_URL}
       MAILPIT_PUBLIC_URL: ${MAILPIT_PUBLIC_URL:-http://localhost:8025}
       PRUEFDIENST_PUBLIC_URL: ${PRUEFDIENST_PUBLIC_URL}

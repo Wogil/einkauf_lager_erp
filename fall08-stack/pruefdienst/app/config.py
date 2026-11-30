@@ -1,7 +1,13 @@
-"""Konfiguration des Prüfdienstes (alles über Umgebungsvariablen)."""
+"""Konfiguration des Prüfdienstes.
+
+Betrieb (Pfade, Token, URLs, Agent) über Umgebungsvariablen. Grenzwerte und andere unternehmensspezifische Werte
+über die Konfigurationsdatei konfiguration/<mandant>.toml (Laden und Prüfen: app/konfiguration.py).
+"""
 
 import os
 from pathlib import Path
+
+from . import konfiguration
 
 
 def _env(name: str, default: str | None = None) -> str:
@@ -33,40 +39,84 @@ DOKUMENT_DIR = Path(_env("DOKUMENT_DIR", "/data/dokumente"))
 REGISTER_DIR = Path(_env("REGISTER_DIR", "/seed/register"))
 BANKS_DIR = Path(_env("BANKS_DIR", "/seed/banks"))
 
-# Eigene Gesellschaft (richtiger Rechnungsempfänger)
-EIGENE_FIRMA = "Voßkamp Pumpenwerk GmbH & Co. KG"
-EIGENE_DOMAIN = "vosskamp-pumpen.example"
-FALSCHE_EMPFAENGER = ["Verwaltungs-GmbH", "Hellweg Dosiertechnik"]
+# ---------------------------------------------------------------- Unternehmensspezifische Konfiguration
+# Grenzwerte, Zuständige und Muster stehen in konfiguration/<mandant>.toml (Herkunft G…/S…/W… in
+# docs/evaluation/grenzwerte_fall08.md), nicht im Code. Die Datei wird beim Start gelesen und geprüft.
+KONFIGURATION_DATEI = Path(os.environ.get("KONFIGURATION_DATEI", "").strip() or konfiguration.STANDARD_DATEI)
+DATEI = konfiguration.laden(KONFIGURATION_DATEI)   # Werte, Stand, Kommentare je Schlüssel
 
-# Freigabegrenzen brutto (Freigaberichtlinie 2024)
-# Variante für die Evaluation (Kriterienkatalog, Abschnitt 6): GRENZE_SACHBEARBEITUNG=5000 in der .env
-GRENZE_SACHBEARBEITUNG = float(_env("GRENZE_SACHBEARBEITUNG", "1000.00"))
-GRENZE_ABTEILUNGSLEITUNG = 10000.00
+# Varianten aus der .env für einen Evaluationslauf (leer oder nicht gesetzt = Wert aus der Datei):
+#   GRENZE_SACHBEARBEITUNG=5000 · AGENT_PRUEFUNG_AB_BRUTTO=<Betrag> oder =aus
+ENV_VARIANTEN = {"GRENZE_SACHBEARBEITUNG": "freigabe.grenze_sachbearbeitung",
+                 "AGENT_PRUEFUNG_AB_BRUTTO": "wege.agent_pruefung_ab_brutto"}
+ENV_ABWEICHUNGEN: dict[str, str] = {n: os.environ[n].strip() for n in ENV_VARIANTEN if os.environ.get(n, "").strip()}
 
-# Toleranz Preisabweichung je Rechnung (Freigaberichtlinie: ±1 €)
-PREIS_TOLERANZ_RECHNUNG = 1.00
 
-# Zahlungsläufe (Wochentage: 0 = Montag)
-ZAHLUNGSLAUF_TAGE = (1, 4)  # Dienstag, Freitag
+def _env_wert(name: str, wert: str):
+    if name == "AGENT_PRUEFUNG_AB_BRUTTO" and wert.lower() in ("aus", "false", "none"):
+        return False
+    return float(wert)
 
-# Fristen und Sammelfreigabe (Kriterienkatalog, Abschnitte 6 und 10)
-SAMMELFREIGABE_BIS_BRUTTO = 1000.00          # Standardfälle bis zu diesem Betrag als Sammelfreigabe (noch ohne UI)
-FRIST_FREIGABE_ARBEITSTAGE = 3                # Freigaberichtlinie 2024, Abschnitt 4
-FRIST_GESCHAEFTSFUEHRUNG_WERKTAGE = 2         # Interview Dr. Schürmann (Freigaben über 10.000 €)
-FRIST_BANKAENDERUNG_MAIL_TAGE = 90            # Rückblick auf Bankänderungs-Mails (BANKAENDERUNG_MAIL_VORHER)
 
-# ---------------------------------------------------------------- Mehrstufiger Ansatz (Kriterienkatalog, Stand 13.11.)
-# Warnungen, die trotz Schwere „warnung“ direkt zur Eskalation (Weg C, ohne Agent) führen (Abschnitt 3, ⚑)
-VERSCHAERFTE_WARNUNGEN = {"BANK_BLZ_WIDERSPRUCH", "ABSENDER_DOMAIN_FREMD",
-                          "REPLY_TO_ABWEICHEND", "BANKAENDERUNG_MAIL_VORHER", "ANWEISUNG_IM_BELEG"}
-# Hinweise (Schwere „info“), die trotzdem zum Prüffall (Weg B) führen.
-# Kandidat: WIEDERKEHRENDE_LEISTUNG (Kriterienkatalog, offene Frage 5) – bis zur Klärung leer.
-VERSCHAERFTE_HINWEISE: set[str] = set()
-# Kriterium B7 (Teamcall 15.11., Katalog Abschnitt 4): Rechnungen ÜBER diesem Bruttobetrag prüft zusätzlich der Agent,
-# auch ohne Warnung. Vergleich „>“ – genau 10.000,00 € bleibt Weg A (Grenzwerte W8). Leer in der .env = B7 aus.
-# Bewusst getrennt von GRENZE_ABTEILUNGSLEITUNG, auch wenn beide heute 10.000 € sind (Grenzwerte G3).
-_b7 = _env("AGENT_PRUEFUNG_AB_BRUTTO", "10000.00").strip()
-AGENT_PRUEFUNG_AB_BRUTTO: float | None = float(_b7) if _b7 else None
+# Grundlage ohne Leitstand: Datei + .env-Varianten. Der Leitstand speichert nur Abweichungen davon (app/grenzwerte.py).
+BASIS = konfiguration.zusammenfuehren(DATEI.werte, {ENV_VARIANTEN[n]: _env_wert(n, w) for n, w in ENV_ABWEICHUNGEN.items()})
+
+
+def anwenden(werte: dict, leitstand: dict | None = None) -> None:
+    """Setzt die Modulwerte aus einer geprüften Konfiguration (Datei + .env + Leitstand-Abweichungen).
+    Aufrufer: beim Import hier unten, zur Laufzeit grenzwerte.aktualisieren() (danach regeln.anwenden())."""
+    g = globals()
+    f, z, p, a, w = werte["freigabe"], werte["freigabe"]["zustaendige"], werte["pruefung"], werte["aehnlichkeit"], werte["wege"]
+    g.update(
+        K=werte,
+        # Eigene Gesellschaft (richtiger Rechnungsempfänger)
+        EIGENE_FIRMA=werte["unternehmen"]["eigene_firma"], EIGENE_DOMAIN=werte["unternehmen"]["eigene_domain"],
+        FALSCHE_EMPFAENGER=list(werte["unternehmen"]["falsche_empfaenger"]),
+        # Freigabegrenzen brutto (G1, G2), Zahlungsläufe (G5, 0 = Montag), Fristen (G6–G9), Sammelfreigabe (G11, ohne UI)
+        GRENZE_SACHBEARBEITUNG=float(f["grenze_sachbearbeitung"]), GRENZE_ABTEILUNGSLEITUNG=float(f["grenze_abteilungsleitung"]),
+        ZAHLUNGSLAUF_TAGE=konfiguration.wochentag_nummern(f["zahlungslauf_wochentage"]),
+        FREIGABE_VORLAUF_TAGE=f["freigabe_vorlauf_tage"], SKONTO_KNAPP_TAGE=f["skonto_knapp_tage"],
+        SAMMELFREIGABE_BIS_BRUTTO=float(f["sammelfreigabe_bis_brutto"]),
+        FRIST_FREIGABE_ARBEITSTAGE=f["frist_freigabe_arbeitstage"], FRIST_GESCHAEFTSFUEHRUNG_WERKTAGE=f["frist_geschaeftsfuehrung_werktage"],
+        # Zuständige (G13): Personalnummern aus WAVE
+        SACHBEARBEITUNG=z["sachbearbeitung"], ABTEILUNGSLEITUNG=dict(z["abteilungsleitung"]),
+        ABTEILUNGSLEITUNG_ERSATZ=z["abteilungsleitung_ersatz"],
+        GF_KAUFMAENNISCH=[(x["personal_nr"], x["von"] or None, x["bis"] or None) for x in z["geschaeftsfuehrung"]],
+        # Prüfschwellen (G4 – nur Mehrpreise, W5 –, S3–S8)
+        PREIS_TOLERANZ_RECHNUNG=float(p["preis_toleranz_rechnung"]),
+        RECHEN_TOLERANZ_POSITION=float(p["rechen_toleranz_position"]), RECHEN_TOLERANZ_SUMME=float(p["rechen_toleranz_summe"]),
+        RECHEN_TOLERANZ_PDF_XML=float(p["rechen_toleranz_pdf_xml"]), ANLAGEGUT_GRENZE_NETTO=float(p["anlagegut_grenze_netto"]),
+        FRIST_BANKAENDERUNG_MAIL_TAGE=p["frist_bankaenderung_mail_tage"],
+        DUBLETTE_GLEICHER_BETRAG_TAGE=p["dublette_gleicher_betrag_tage"],
+        DUBLETTE_WIEDERKEHREND_AB_ANZAHL=p["dublette_wiederkehrend_ab_anzahl"],
+        WIEDERKEHREND_AB_ANZAHL=p["wiederkehrend_ab_anzahl"],
+        WIEDERKEHREND_ZAHLUNGSBEDINGUNGEN=set(p["wiederkehrend_zahlungsbedingungen"]),
+        # Ähnlichkeitsschwellen (S9–S12)
+        SCHWELLE_NAME_LIEFERANT=float(a["name_lieferant"]), SCHWELLE_NAME_REGISTER=float(a["name_register"]),
+        SCHWELLE_REGISTER_NACH_FIRMA=float(a["register_nach_firma"]), SCHWELLE_NAME_HISTORIE=float(a["name_historie"]),
+        SCHWELLE_ARTIKEL_BEZEICHNUNG=float(a["artikel_bezeichnung"]),
+        DOMAIN_IMITAT_MAX_ABSTAND=a["domain_imitat_max_abstand"], DOMAIN_IMITAT_MIN_LAENGE=a["domain_imitat_min_laenge"],
+        # Muster (S13, S14) und Texterkennung (S17)
+        ZUSCHLAG_WOERTER=werte["muster"]["zuschlag_woerter"], ANWEISUNG_MUSTER=werte["muster"]["anweisung_muster"],
+        OCR_DPI=werte["dokument"]["ocr_dpi"], SEITENBILD_DPI=werte["dokument"]["seitenbild_dpi"],
+        # Abweichende Schwere/Empfehlung je Befundcode (S1) – wendet regeln.anwenden() an
+        BEFUND_REGELN={c: (r["schwere"], r["empfehlung"]) for c, r in werte["befund_regeln"].items()},
+        # Weiche A/B/C (Kriterienkatalog): verschärfte Warnungen → Weg C ohne Agent (S2); verschärfte Hinweise → Weg B (W3)
+        VERSCHAERFTE_WARNUNGEN=set(w["verschaerfte_warnungen"]), VERSCHAERFTE_HINWEISE=set(w["verschaerfte_hinweise"]),
+        # Kriterium B7 (G3): Brutto ÜBER diesem Betrag prüft zusätzlich der Agent; „>“, genau 10.000,00 € bleibt Weg A (W8).
+        # Bewusst getrennt von GRENZE_ABTEILUNGSLEITUNG. None = B7 aus.
+        AGENT_PRUEFUNG_AB_BRUTTO=None if w["agent_pruefung_ab_brutto"] is False else float(w["agent_pruefung_ab_brutto"]),
+        # W7: Vorschlag des SRW-Agenten (MCP speichere_vorschlag) nie milder als der Regelvorschlag
+        SRW_NIE_MILDER_ALS_REGELN=w["srw_nie_milder_als_regeln"],
+        # Stand der Konfiguration, wird mit jeder Prüfung gespeichert (Nachvollziehbarkeit, Katalog Abschnitt 10)
+        KONFIGURATION={**DATEI.info, "env_abweichungen": dict(ENV_ABWEICHUNGEN),
+                       "leitstand_abweichungen": (leitstand or {}).get("abweichungen") or {},
+                       "leitstand_von": (leitstand or {}).get("von"), "leitstand_geaendert_am": (leitstand or {}).get("geaendert_am"),
+                       "fingerabdruck_wirksam": konfiguration.fingerabdruck(werte)},
+    )
+
+
+anwenden(BASIS)
 
 # Prüfmodus (gleicher Wert wie für n8n): regeln | srw | mehrstufig
 PRUEFMODUS = _env("PRUEFMODUS", "regeln")
@@ -104,4 +154,4 @@ UNTERLAGEN_ANHAENGEN = _bool("UNTERLAGEN_ANHAENGEN", "true")
 # Migrationen für eine bestehende Datenbank (werden beim Start idempotent ausgeführt)
 MIGRATION_DIR = Path(_env("MIGRATION_DIR", "/migrations"))
 
-REGELVERSION = "2026-11-15.1"
+REGELVERSION = "2026-11-30.1"

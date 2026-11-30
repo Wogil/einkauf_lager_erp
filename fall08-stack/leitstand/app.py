@@ -42,6 +42,9 @@ from psycopg_pool import ConnectionPool
 DATABASE_URL = os.environ["DATABASE_URL"]
 N8N_INTERN = os.environ.get("N8N_INTERN", "http://n8n:5678")
 MAILPIT_INTERN = os.environ.get("MAILPIT_INTERN", "http://mailpit:8025")
+# Prüfdienst intern (Reiter „Grenzwerte“: lesen und ändern über dessen API, dort wird auch geprüft)
+PRUEFDIENST_INTERN = os.environ.get("PRUEFDIENST_INTERN", "http://pruefdienst:8000").rstrip("/")
+PRUEFDIENST_TOKEN = os.environ.get("PRUEFDIENST_TOKEN", "")
 EML_DIR = Path(os.environ.get("EML_DIR", "/eml/INBOX"))
 LINKS = {
     "n8n": os.environ.get("N8N_PUBLIC_URL", "http://localhost:5678").rstrip("/"),
@@ -406,6 +409,11 @@ def benchmark_seite():
 @app.get("/modelle")
 def modelle_seite():
     return FileResponse(STATIC / "modelle.html", headers=OHNE_CACHE)
+
+
+@app.get("/grenzwerte")
+def grenzwerte_seite():
+    return FileResponse(STATIC / "grenzwerte.html", headers=OHNE_CACHE)
 
 
 @app.get("/static/kopf.js")
@@ -1844,6 +1852,49 @@ ANBIETER = {
     "ollama":    {"name": "Ollama (lokal)", "provider": "ollama_chat", "katalog": None, "datenstandort": "Lokal", "schluessel": False, "adresse": True},
     "eigen":     {"name": "Eigener Endpunkt (OpenAI-kompatibel)", "provider": "openai", "katalog": None, "datenstandort": None, "schluessel": False, "adresse": True},
 }
+
+
+def _pruefdienst(methode: str, pfad: str, daten: dict | None = None, timeout: float = 20):
+    """API des Prüfdienstes im Stack. Fehlermeldungen des Prüfdienstes werden unverändert weitergegeben."""
+    req = urllib.request.Request(PRUEFDIENST_INTERN + pfad, method=methode,
+                                 data=json.dumps(daten).encode() if daten is not None else None,
+                                 headers={"Authorization": f"Bearer {PRUEFDIENST_TOKEN}", "Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return json.loads(r.read() or b"null")
+    except urllib.error.HTTPError as e:
+        try:
+            detail = json.loads(e.read() or b"{}").get("detail")
+        except ValueError:
+            detail = None
+        raise HTTPException(e.code, detail or f"Prüfdienst: HTTP {e.code}")
+    except (urllib.error.URLError, TimeoutError) as e:
+        raise HTTPException(502, f"Prüfdienst nicht erreichbar ({getattr(e, 'reason', e)})")
+
+
+@app.get("/api/grenzwerte")
+def api_grenzwerte(request: Request):
+    """Wirksame Grenzwerte mit Datei-Wert, Quelle und Fundstelle je Feld (Reiter „Grenzwerte“)."""
+    d = _pruefdienst("GET", "/api/konfiguration")
+    return {**d, "darf_aendern": bool(getattr(request.state, "benutzer", LOKAL).get("admin"))}
+
+
+@app.put("/api/grenzwerte")
+async def api_grenzwerte_aendern(request: Request):
+    """Abweichungen von der Konfigurationsdatei speichern (nur Admins). {} setzt alles auf die Datei zurück."""
+    if not getattr(request.state, "benutzer", LOKAL).get("admin"):
+        raise HTTPException(403, "Nur Admins dürfen Grenzwerte ändern")
+    d = await request.json()
+    abw = d.get("abweichungen") if isinstance(d, dict) else None
+    if not isinstance(abw, dict):
+        raise HTTPException(400, "abweichungen: Objekt erwartet")
+    vorher = (_pruefdienst("GET", "/api/konfiguration").get("stand") or {}).get("leitstand_abweichungen") or {}
+    neu = _pruefdienst("PUT", "/api/konfiguration/abweichungen", {"abweichungen": abw, "von": wer(request)})
+    nachher = (neu.get("stand") or {}).get("leitstand_abweichungen") or {}
+    geaendert = sorted(k for k in set(vorher) | set(nachher) if vorher.get(k) != nachher.get(k))
+    protokoll(wer(request), "grenzwerte", {"geaendert": {k: {"vorher": vorher.get(k), "nachher": nachher.get(k)} for k in geaendert},
+                                           "fingerabdruck_wirksam": (neu.get("stand") or {}).get("fingerabdruck_wirksam")})
+    return {**neu, "darf_aendern": True, "geaendert": geaendert}
 
 
 def _nur_admin(request: Request) -> None:

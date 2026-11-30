@@ -11,7 +11,7 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
-from . import db, dokument
+from . import config, db, dokument
 from . import stammdaten as sd
 from . import vorgang as vg
 
@@ -40,7 +40,7 @@ def get_lieferant(suchbegriff: str) -> dict:
     Enthält die hinterlegte Bankverbindung, Rückrufnummer und Zahlungsbedingung."""
     s = suchbegriff.strip()
     treffer = [l for l in sd.lieferanten() if s in (l["lieferanten_nr"], l.get("ust_idnr"), l.get("iban"), l.get("domain"))
-               or sd.aehnlich(s, l["name"]) >= 0.8]
+               or sd.aehnlich(s, l["name"]) >= config.SCHWELLE_NAME_REGISTER]
     for l in treffer:
         l["zahlungsbedingung"] = sd.zahlungsbedingung(l.get("zb_code"))
     return j({"treffer": treffer[:5]})
@@ -78,7 +78,7 @@ def suche_rechnungen(lieferanten_nr: str, rechnungsnr: str | None = None, betrag
     if l:
         ap = [a for a in db.alle("SELECT * FROM ref.archivplus_index WHERE eingangsdatum >= coalesce(%s::date, current_date) - %s "
                                  "AND (%s::date IS NULL OR eingangsdatum < %s::date) ORDER BY eingangsdatum DESC", (bis, tage, bis, bis))
-              if sd.aehnlich(a["absender_erkannt"], l["name"]) >= 0.85
+              if sd.aehnlich(a["absender_erkannt"], l["name"]) >= config.SCHWELLE_NAME_HISTORIE
               and (not rechnungsnr or sd.norm_rnr(a["rechnungsnr_erkannt"]) == sd.norm_rnr(rechnungsnr))]
     return j({"wave": rows[:50], "archivplus": ap[:50]})
 

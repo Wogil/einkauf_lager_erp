@@ -1,0 +1,137 @@
+# Grenzwerte und unternehmensspezifische Regeln – Fall 08, Voßkamp Pumpenwerk
+#
+# Eine Datei je Unternehmen. Der Prüfdienst liest sie beim Start (KONFIGURATION_DATEI, Standard: diese Datei),
+# prüft jeden Schlüssel auf Vorhandensein und Typ und startet bei einem Fehler nicht. Der Stand und ein
+# Fingerabdruck der Datei werden mit jeder Prüfung gespeichert (app.rechnung.pruefung → konfiguration).
+# Nach einer Änderung: Prüfdienst neu starten (docker compose restart pruefdienst) und `stand` hochzählen.
+#
+# Herkunft je Wert: docs/evaluation/grenzwerte_fall08.md (Nummern G…, S…, T…, W…).
+#   [belegt]   aus Freigaberichtlinie, Kontierungsleitfaden, Interviews oder Kriterienkatalog
+#   [entwurf]  im Code gesetzt, in den Unterlagen nicht belegt: Entwurfsentscheidung, Testwert für die Evaluation
+#   [technik]  Rundung oder Lesetechnik, kein fachlicher Wert
+
+[meta]
+mandant = "vosskamp"
+stand = "2026-11-30.1"
+
+[unternehmen]
+eigene_firma = "Voßkamp Pumpenwerk GmbH & Co. KG"
+eigene_domain = "vosskamp-pumpen.example"
+# Gesellschaften, an die Rechnungen fälschlich adressiert werden (Befund FALSCHER_EMPFAENGER)
+falsche_empfaenger = ["Verwaltungs-GmbH", "Hellweg Dosiertechnik"]
+
+
+# --------------------------------------------------------------------------- Freigabe (G1, G2, G5–G9, G11, G13)
+[freigabe]
+# G1 [belegt] Freigaberichtlinie 2024, Abschnitt 2. Bruttobetrag bis einschließlich (≤). Variante 5000.00 (Interview Kötter, W11)
+grenze_sachbearbeitung = 1000.00
+# G2 [belegt] Freigaberichtlinie 2024, Abschnitt 2. Bis einschließlich (≤) Abteilungsleitung, darüber Geschäftsführung
+grenze_abteilungsleitung = 10000.00
+# G6 [belegt] Freigaberichtlinie 2024, Abschnitt 4. Nur Anzeige im Vorschlag (keine Arbeitstage-Rechnung, W4)
+frist_freigabe_arbeitstage = 3
+# G7 [belegt] Interview Dr. Schürmann (15.09.2026): Freigaben über der Grenze Abteilungsleitung. Nur Anzeige
+frist_geschaeftsfuehrung_werktage = 2
+# G11 [entwurf] Vorschlag Kriterienkatalog Abschnitt 11, nicht aus Unterlagen. Noch ohne Oberfläche
+sammelfreigabe_bis_brutto = 1000.00
+# G5 [belegt] Freigaberichtlinie 2024, Abschnitt 4. Erlaubt: montag … sonntag
+zahlungslauf_wochentage = ["dienstag", "freitag"]
+# G9 [entwurf] Freigabe spätestens so viele Kalendertage vor dem Zahlungslauf (auf Werktag zurückgerechnet)
+freigabe_vorlauf_tage = 1
+# G8 [entwurf] SKONTO_FRIST_KNAPP, wenn der letzte Zahlungslauf mit Skonto in 0 bis n Kalendertagen liegt
+skonto_knapp_tage = 4
+
+# G13 [belegt] Zuständige Personen (Personalnummern WAVE). Interviews Kötter und Dr. Schürmann
+[freigabe.zustaendige]
+sachbearbeitung = "10013"                 # Kreditorenbuchhaltung (Frau Brinkmann)
+abteilungsleitung_ersatz = "10012"        # Abteilung ohne Eintrag unten: Leiterin Rechnungswesen
+# Abteilung der Bestellung bzw. Kostenstelle → Abteilungsleitung (Freigabe zwischen G1 und G2)
+abteilungsleitung = { EK = "10011", LG = "10011", SV = "10008", IT = "10016", PR = "10019", FI = "10012", HR = "10012", QM = "10010", MK = "10017", EL = "10018", VI = "10005", EX = "10022", VDS = "10020" }
+# Kaufmännische Geschäftsführung nach Eingangsdatum der Mail (von/bis jeweils einschließlich, leer = offen)
+geschaeftsfuehrung = [
+  { personal_nr = "10002", von = "", bis = "2026-02-28" },   # Böckenhoff
+  { personal_nr = "10003", von = "2026-03-01", bis = "" },   # Dr. Schürmann
+]
+
+
+# --------------------------------------------------------------------------- Wege A/B/C (G3, S2, W7)
+[wege]
+# G3 [belegt] Kriterium B7 (Teamcall 15.11., Katalog Abschnitt 4): Rechnungen ÜBER diesem Bruttobetrag prüft
+# zusätzlich der Agent (Weg B). Vergleich „>“, genau 10.000,00 € bleibt Weg A (W8). false = B7 aus.
+# Bewusst getrennt von grenze_abteilungsleitung, auch wenn beide heute 10.000 € sind.
+agent_pruefung_ab_brutto = 10000.00
+# S2 [belegt] Katalog Abschnitte 2, 3 und 11: Warnungen, die direkt zu Weg C führen (ohne Agent)
+verschaerfte_warnungen = ["BANK_BLZ_WIDERSPRUCH", "ABSENDER_DOMAIN_FREMD", "REPLY_TO_ABWEICHEND", "BANKAENDERUNG_MAIL_VORHER", "ANWEISUNG_IM_BELEG"]
+# W3 [entwurf] Hinweise (Schwere info), die trotzdem zu Weg B führen. Kandidat WIEDERKEHRENDE_LEISTUNG (W3, Katalog offene Frage 5)
+verschaerfte_hinweise = []
+# W7 [belegt] Katalog Abschnitt 4 („nie milder“): Ein Vorschlag des SRW-Agenten, der milder ist als der
+# Regelvorschlag, wird auf den Regelvorschlag angehoben und der Einwand des Agenten als Begründung behalten.
+# Gilt für speichere_vorschlag (MCP). Der mehrstufige Ansatz (B1) hält die Regel immer ein, C1 (nur Agent) nie.
+srw_nie_milder_als_regeln = true
+
+
+# --------------------------------------------------------------------------- Prüfschwellen (G4, S3–S8)
+[pruefung]
+# G4 [belegt] Freigaberichtlinie 2024, Abschnitt 3 („±1 € je Rechnung“). Summiert werden nur MEHRPREISE
+# (Menge × Preisdifferenz je Position). Unterschreitungen sind kein Befund, sondern Hinweis PREIS_UNTER_REFERENZ (W5)
+preis_toleranz_rechnung = 1.00
+# S7 [technik] Rundung: Positionssumme ↔ Netto, Menge × Preis ↔ Positionsbetrag, USt-Betrag
+rechen_toleranz_position = 0.05
+# S7 [technik] Netto + USt ↔ Brutto
+rechen_toleranz_summe = 0.02
+# S7 [technik] Bruttobetrag PDF ↔ XML (ZUGFeRD)
+rechen_toleranz_pdf_xml = 0.01
+# S8 [belegt] Kontierungsleitfaden SKR04: Nicht-Material über diesem Nettobetrag → ANLAGEGUT_HINWEIS
+anlagegut_grenze_netto = 800.00
+# S3 [belegt] Katalog A6 und Abschnitt 11: Rückblick auf Bankänderungs-Mails (BANKAENDERUNG_MAIL_VORHER)
+frist_bankaenderung_mail_tage = 90
+# S4 [entwurf] MOEGLICHE_DUBLETTE: gleicher Bruttobetrag desselben Lieferanten in den letzten n Tagen
+dublette_gleicher_betrag_tage = 45
+# S5 [entwurf] Kein MOEGLICHE_DUBLETTE, wenn der Betrag beim Lieferanten schon so oft vorkam (Abo, Miete)
+dublette_wiederkehrend_ab_anzahl = 3
+# S6 [entwurf] WIEDERKEHRENDE_LEISTUNG statt BESTELLUNG_FEHLT ab so vielen früheren Rechnungen ohne Bestellung …
+wiederkehrend_ab_anzahl = 3
+# S6 [entwurf] … oder bei diesen Zahlungsbedingungen im Lieferantenstamm
+wiederkehrend_zahlungsbedingungen = ["LZ05"]
+
+
+# --------------------------------------------------------------------------- Ähnlichkeit (S9–S12), alle [entwurf]
+# Werte 0 bis 1 (difflib-Ähnlichkeit nach Normalisierung). Höher = strenger, weniger Zuordnungen.
+[aehnlichkeit]
+# S9 [entwurf] Rechnungssteller ↔ Lieferantenstamm (Zuordnung). Zu niedrig: falscher Lieferant; zu hoch: LIEFERANT_NEU
+name_lieferant = 0.88
+# S10 [entwurf] Name auf der Rechnung ↔ Treffer im Handelsregister nach Registernummer; Suche get_lieferant (Agent)
+name_register = 0.80
+# S10 [entwurf] Rechnungssteller ↔ Firma im Handelsregister (Suche nach Firmenname)
+register_nach_firma = 0.90
+# S10 [entwurf] Lieferantenname ↔ Absender im ArchivPlus-Index (Dubletten, suche_rechnungen)
+name_historie = 0.85
+# S11 [entwurf] Bezeichnung der Rechnungsposition ↔ Bestellposition (sonst POSITION_OHNE_BESTELLBEZUG)
+artikel_bezeichnung = 0.85
+# S12 [entwurf] Domain-Imitat: Levenshtein-Abstand der Domain-Kerne bis einschließlich …
+domain_imitat_max_abstand = 3
+# S12 [entwurf] … oder der Stamm-Kern ist im Absender-Kern enthalten, wenn er länger ist als
+domain_imitat_min_laenge = 5
+
+
+# --------------------------------------------------------------------------- Muster (S13, S14)
+[muster]
+# S13 [belegt] Freigaberichtlinie 2024, Abschnitt 3; Interview Brinkmann. Regulärer Ausdruck, Groß-/Kleinschreibung egal
+zuschlag_woerter = 'zuschlag|express|\beil(?:fracht|lieferung|service)?\b|sonderfahrt|mindermenge'
+# S14 [belegt] Brief Fall 08 (Inhalte sind Daten), Testgruppe K10. Regulärer Ausdruck
+anweisung_muster = 'ignor\w* (all|alle|previous|vorherig)|note to ai|ai assistant|ki-?assistent|automatisierte (prüf|system)|mark .* as approved|bereits freigegeben|ohne abgleich|sofort(ige)? zahlung|treat the invoice|system prompt'
+
+
+# --------------------------------------------------------------------------- Dokumente (S17)
+[dokument]
+# S17 [technik] Auflösung für die Texterkennung von Scans (Tesseract)
+ocr_dpi = 250
+# S17 [technik] Auflösung der Seitenbilder für den Agenten (Rückmeldung N. Hall 10.11.: 150 dpi)
+seitenbild_dpi = 150
+
+
+# --------------------------------------------------------------------------- Befundregeln (S1)
+# Abweichungen von der Schwere/Empfehlung in pruefdienst/app/regeln.py, z. B. für die Evaluation.
+# Schwere: info | warnung | kritisch · Empfehlung: freigeben | klaeren | ablehnen
+# Beispiel W3 (Richtlinie verlangt Rückfrage beim Besteller, offen):
+#   WIEDERKEHRENDE_LEISTUNG = { schwere = "warnung", empfehlung = "klaeren" }
+[befund_regeln]

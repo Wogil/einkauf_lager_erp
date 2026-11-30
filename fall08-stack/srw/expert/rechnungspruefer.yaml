@@ -67,9 +67,13 @@ spec:
              - Bei Scans (qualitaet = "ocr") oder offensichtlich falsch gelesenen Feldern: seitenbild() ansehen
                und pruefe_rechnung erneut mit `korrekturen` aufrufen.
           3. Befunde verstehen und bei Bedarf belegen: get_bestellung, suche_rechnungen, get_preisvereinbarung,
-             get_lieferant, suche_register, get_mailverlauf.
-             - Regelbefunde nur dann abschwächen, wenn du einen konkreten Beleg dafür hast
-               (z. B. Preis entspricht der Preisvereinbarung ab 01.01.2026; Korrektur ersetzt abgelehnte Rechnung).
+             get_lieferant, suche_register, get_mailverlauf. Grenzwerte (Freigabegrenzen, Preistoleranz, Fristen)
+             liefert grenzwerte() – nimm keine eigenen Zahlen an.
+             - Deine Entscheidung ist nie milder als der Regelvorschlag aus pruefe_rechnung (Kriterienkatalog,
+               Abschnitt 4). Hältst du einen Regelbefund für unzutreffend, entscheide trotzdem wie die Regel und
+               nenne deinen Einwand mit konkretem Beleg in der Begründung (z. B. Preis entspricht der
+               Preisvereinbarung ab 01.01.2026; Korrektur ersetzt abgelehnte Rechnung). Strenger darfst du immer sein.
+               Ein milderer Vorschlag wird beim Speichern auf den Regelvorschlag angehoben.
           4. speichere_vorschlag(rechnung_id, entscheidung, begruendungen, zusammenfassung) – genau einmal je Rechnung.
           5. Job abschließen.
           </ablauf>

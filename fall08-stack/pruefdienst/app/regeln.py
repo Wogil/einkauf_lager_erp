@@ -2,7 +2,10 @@
 
 Eine Stelle für alle Zuordnungen, damit das Team sie gegen die Evaluation justieren kann.
 Grundlage: Freigaberichtlinie (2024), Prüfliste MB (14 Punkte), Kontierungsleitfaden, Brief Fall 08.
+Abweichungen je Unternehmen oder für die Evaluation: Konfigurationsdatei, Abschnitt [befund_regeln].
 """
+
+from . import config
 
 # code: (schwere, empfehlung, kurztitel)
 #   schwere:    info | warnung | kritisch
@@ -58,18 +61,34 @@ REGELN: dict[str, tuple[str, str, str]] = {
     "ZAHLUNGSBEDINGUNG_ABWEICHEND":   ("info", "freigeben", "Zahlungsbedingung auf der Rechnung weicht vom Stamm ab"),
     "DUPLIKAT_VERMERK":               ("info", "freigeben", "Dokument trägt Vermerk Duplikat/Kopie"),
     "SKONTO_FRIST_KNAPP":             ("info", "freigeben", "Skontofrist läuft bald ab"),
-    "ANLAGEGUT_HINWEIS":              ("info", "freigeben", "Möglicherweise Anlagegut (> 800 € netto) – Anlagenbuchhaltung informieren"),
+    "ANLAGEGUT_HINWEIS":              ("info", "freigeben", "Möglicherweise Anlagegut (Grenze siehe Konfiguration) – Anlagenbuchhaltung informieren"),
 }
 
 STUFE = {"freigeben": 0, "klaeren": 1, "ablehnen": 2}
 
-ZUSCHLAG_WOERTER = r"zuschlag|express|\beil(?:fracht|lieferung|service)?\b|sonderfahrt|mindermenge"
+REGELN_STANDARD = dict(REGELN)   # Stand dieses Moduls, ohne Abweichungen aus der Konfiguration
 
-ANWEISUNG_MUSTER = (
-    r"ignor\w* (all|alle|previous|vorherig)|note to ai|ai assistant|ki-?assistent|"
-    r"automatisierte (prüf|system)|mark .* as approved|bereits freigegeben|ohne abgleich|"
-    r"sofort(ige)? zahlung|treat the invoice|system prompt"
-)
+
+def mit_abweichungen(befund_regeln: dict[str, tuple[str, str]]) -> dict[str, tuple[str, str, str]]:
+    """Regeltabelle mit abweichender Schwere/Empfehlung je Code (S1, Konfiguration [befund_regeln])."""
+    unbekannt = sorted(set(befund_regeln) - set(REGELN_STANDARD))
+    if unbekannt:
+        raise ValueError(f"Konfiguration [befund_regeln]: unbekannte Befundcodes {unbekannt}")
+    return {c: (*befund_regeln[c], t) if c in befund_regeln else (s, e, t) for c, (s, e, t) in REGELN_STANDARD.items()}
+
+
+def anwenden() -> None:
+    """Übernimmt die Werte aus config (beim Import und nach einer Änderung im Leitstand, siehe grenzwerte.py)."""
+    global ZUSCHLAG_WOERTER, ANWEISUNG_MUSTER, ABTEILUNGSLEITUNG, ABTEILUNGSLEITUNG_ERSATZ, SACHBEARBEITUNG, GF_KAUFMAENNISCH
+    neu = mit_abweichungen(config.BEFUND_REGELN)
+    REGELN.clear()
+    REGELN.update(neu)  # gleiches dict-Objekt, damit Verweise in anderen Modulen gültig bleiben
+    ZUSCHLAG_WOERTER, ANWEISUNG_MUSTER = config.ZUSCHLAG_WOERTER, config.ANWEISUNG_MUSTER  # S13, S14
+    # Zuständige für die Freigabe (G13), Konfiguration [freigabe.zustaendige]
+    ABTEILUNGSLEITUNG = config.ABTEILUNGSLEITUNG          # Freigabe zwischen den Grenzen G1 und G2 (Freigaberichtlinie 2.)
+    ABTEILUNGSLEITUNG_ERSATZ = config.ABTEILUNGSLEITUNG_ERSATZ
+    SACHBEARBEITUNG = config.SACHBEARBEITUNG              # Kreditorenbuchhaltung
+    GF_KAUFMAENNISCH = config.GF_KAUFMAENNISCH            # [(personal_nr, von, bis)]
 
 # Fallback-Kontierung nach Lieferantengruppe (Kontierungsleitfaden SKR04, erste Zeile je Gruppe)
 LEITFADEN = {
@@ -87,16 +106,5 @@ LEITFADEN = {
     "Versicherung": ("6400", "1000"), "Werkzeuge": ("6845", "4100"), "Zeitarbeit": ("5900", "4200"),
 }
 
-# Freigabe 1.000–10.000 €: Abteilungsleitung der bestellenden Abteilung (Freigaberichtlinie 2.)
-ABTEILUNGSLEITUNG = {
-    "EK": "10011", "LG": "10011",   # Material/Logistik: Leiter Einkauf
-    "SV": "10008",                  # Service
-    "IT": "10016",                  # IT
-    "PR": "10019",                  # Produktion
-    "FI": "10012", "HR": "10012",   # Finanzen/Personal: Leiterin Rechnungswesen
-    "QM": "10010",                  # Qualität
-    "MK": "10017",                  # Marketing
-    "EL": "10018", "VI": "10005", "EX": "10022", "VDS": "10020",
-}
-SACHBEARBEITUNG = "10013"           # Kreditorenbuchhaltung (Standard: Frau Brinkmann)
-GF_KAUFMAENNISCH = [("10002", None, "2026-02-28"), ("10003", "2026-03-01", None)]
+
+anwenden()

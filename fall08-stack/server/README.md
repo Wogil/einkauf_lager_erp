@@ -61,6 +61,11 @@ dc exec db psql -U postgres -d vosskamp
 
 Prüfmodus, Modell oder Denkmodus ändern: Werte in `/opt/fall08/stack/.env` anpassen, dann `dc up -d`.
 
+Grenzwerte ändern: im Leitstand, Reiter „Grenzwerte“ (nur Admins, gilt sofort). Dauerhaft für alle Umgebungen:
+`konfiguration/vosskamp.toml` im Repo anpassen und mit `deploy.sh` ausrollen (der Prüfdienst liest die Datei beim Start). Die `.env` auf dem Server darf `GRENZE_SACHBEARBEITUNG` und `AGENT_PRUEFUNG_AB_BRUTTO` nur für
+Evaluationsläufe setzen; leer heißt jetzt „Wert aus der Datei“, B7 abschalten mit `AGENT_PRUEFUNG_AB_BRUTTO=aus`.
+Wirksame Werte: `dc exec pruefdienst python -c "from app import config; print(config.KONFIGURATION)"`.
+
 ## KI-Modelle (LLM-Proxy)
 
 Alle Sprachmodelle laufen über den Dienst `llm-proxy` (LiteLLM). Er hat keinen Port nach außen; verwaltet wird er im

@@ -169,10 +169,12 @@ ENTSCHEIDUNGEN = ("freigeben", "klaeren", "ablehnen")
 def speichere_vorschlag(rechnung_id: str, entscheidung: str, begruendungen: list[dict], zusammenfassung: str | None,
                         quelle: str, srw_job_id: str | None = None, *, modus: str | None = None, weg_info: dict | None = None,
                         agent_ergebnis: str | None = None, tokens_ein: int | None = None, tokens_aus: int | None = None,
-                        kosten_eur: float | None = None, agent_einstellung: dict | None = None) -> dict:
+                        kosten_eur: float | None = None, agent_einstellung: dict | None = None,
+                        nie_milder_als_regeln: bool = False) -> dict:
     """Vorschlag speichern. Kontierung, Freigabestufe und Skonto kommen immer aus der letzten Regelprüfung.
     modus: regeln | mehrstufig | agent (Standard: aus der Quelle). weg_info: Ergebnis von weg.weg_bestimmen –
-    ohne Angabe wird der Weg aus den Befunden der Regelprüfung abgeleitet (nur zur Auswertung)."""
+    ohne Angabe wird der Weg aus den Befunden der Regelprüfung abgeleitet (nur zur Auswertung).
+    nie_milder_als_regeln: ein milderer Vorschlag wird auf den Regelvorschlag angehoben (W7, SRW über MCP)."""
     if entscheidung not in ENTSCHEIDUNGEN:
         raise ValueError(f"entscheidung muss eine von {ENTSCHEIDUNGEN} sein")
     if entscheidung != "freigeben" and not begruendungen:
@@ -184,6 +186,14 @@ def speichere_vorschlag(rechnung_id: str, entscheidung: str, begruendungen: list
     if not r or not r["pruefung"]:
         raise ValueError("Rechnung wurde noch nicht geprüft (pruefe_rechnung zuerst aufrufen)")
     p = r["pruefung"]
+    angehoben_von = None
+    regel = (p.get("regelvorschlag") or {}).get("entscheidung")
+    if nie_milder_als_regeln and regel in ENTSCHEIDUNGEN and weg.nie_milder(entscheidung, regel) != entscheidung:
+        angehoben_von, entscheidung = entscheidung, weg.nie_milder(entscheidung, regel)
+        begruendungen = list(begruendungen) + [{
+            "code": "REGEL_NIE_MILDER", "herkunft": "pruefdienst", "beleg": None, "bezug": None, "betrag": None,
+            "text": f"Der Agent schlug „{angehoben_von}“ vor, die Regelprüfung „{regel}“. Ein Vorschlag ist nie milder als "
+                    "die Regeln (Kriterienkatalog, Abschnitt 4); die Einwände des Agenten stehen in den Begründungen."}]
     modus = modus or ("regeln" if quelle == "regeln" else "agent")
     w = weg_info or weg.weg_bestimmen(p.get("befunde") or [], r.get("brutto"))
     vid = uuid.uuid4()
@@ -195,9 +205,13 @@ def speichere_vorschlag(rechnung_id: str, entscheidung: str, begruendungen: list
                    modus, w["weg"], w["kriterium"], agent_ergebnis, tokens_ein, tokens_aus, kosten_eur,
                    db.json(agent_einstellung) if agent_einstellung is not None else None))
     protokoll(rechnung_id, "vorschlag", quelle, {"vorschlag_id": str(vid), "entscheidung": entscheidung, "modus": modus,
-                                                 "weg": w["weg"], "kriterium": w["kriterium"], "agent_ergebnis": agent_ergebnis})
-    return {"vorschlag_id": str(vid), "entscheidung": entscheidung, "freigabe": p["freigabe"],
-            "modus": modus, "weg": w["weg"], "kriterium": w["kriterium"], "agent_ergebnis": agent_ergebnis}
+                                                 "weg": w["weg"], "kriterium": w["kriterium"], "agent_ergebnis": agent_ergebnis,
+                                                 **({"angehoben_von": angehoben_von} if angehoben_von else {})})
+    out = {"vorschlag_id": str(vid), "entscheidung": entscheidung, "freigabe": p["freigabe"],
+           "modus": modus, "weg": w["weg"], "kriterium": w["kriterium"], "agent_ergebnis": agent_ergebnis}
+    if angehoben_von:
+        out |= {"angehoben_von": angehoben_von, "hinweis": "Vorschlag auf den Regelvorschlag angehoben (nie milder als die Regeln)"}
+    return out
 
 
 def regelpruefung_vorgang(vorgang_id: str) -> list[dict]:
