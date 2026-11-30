@@ -7,21 +7,21 @@
 <style>
   :root {
     --bg:#f3f2ef; --karte:#fcfcfb; --text:#0b0b0b; --text2:#52514e; --leise:#898781; --linie:#e1e0d9; --flaeche:#f0efec;
-    --akzent:#1d1d1b; --akzent-text:#ffffff; --gut:#006300; --gut-bg:#ecfdf3; --krit:#b42318; --krit-bg:#fef3f2;
+    --akzent:#1d1d1b; --akzent-text:#ffffff; --gut:#006300; --krit:#b42318; --krit-bg:#fef3f2;
     --warn:#8a5300; --warn-bg:#fff6e0; --info:#1849a9; --info-bg:#eef4ff;
     color-scheme: light;
   }
   @media (prefers-color-scheme: dark) {
     :root:not([data-theme="light"]) {
       --bg:#0d0d0d; --karte:#1a1a19; --text:#f0efec; --text2:#c3c2b7; --leise:#898781; --linie:#2c2c2a; --flaeche:#262624;
-      --akzent:#f0efec; --akzent-text:#161615; --gut:#47cd89; --gut-bg:#0b2a1b; --krit:#f97066; --krit-bg:#33110f;
+      --akzent:#f0efec; --akzent-text:#161615; --gut:#47cd89; --krit:#f97066; --krit-bg:#33110f;
       --warn:#fdb022; --warn-bg:#2e2108; --info:#84adff; --info-bg:#102a56;
       color-scheme: dark;
     }
   }
   :root[data-theme="dark"] {
     --bg:#0d0d0d; --karte:#1a1a19; --text:#f0efec; --text2:#c3c2b7; --leise:#898781; --linie:#2c2c2a; --flaeche:#262624;
-    --akzent:#f0efec; --akzent-text:#161615; --gut:#47cd89; --gut-bg:#0b2a1b; --krit:#f97066; --krit-bg:#33110f;
+    --akzent:#f0efec; --akzent-text:#161615; --gut:#47cd89; --krit:#f97066; --krit-bg:#33110f;
     --warn:#fdb022; --warn-bg:#2e2108; --info:#84adff; --info-bg:#102a56;
     color-scheme: dark;
   }
@@ -30,66 +30,117 @@
   html { -webkit-text-size-adjust:100%; }
   body { margin:0; background:var(--bg); color:var(--text); font:14px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
   button, input, select { font:inherit; color:inherit; }
-  .wrap { max-width:1240px; margin:0 auto; padding:0 16px; }
-  main.wrap { padding-top:24px; padding-bottom:96px; }
-  .karte { background:var(--karte); border:1px solid var(--linie); border-radius:14px; padding:20px; margin-bottom:20px; min-width:0; }
-  .karte h2 { margin:0 0 4px; font-size:17px; }
-  .unter { color:var(--text2); margin:0 0 12px; }
-  .klein { color:var(--leise); font-size:12px; }
-  .zeile { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
-  .raum { flex:1; }
-  .knopf { border:1px solid var(--linie); background:var(--karte); border-radius:8px; padding:6px 12px; font-weight:600; cursor:pointer; white-space:nowrap; }
-  .knopf.primaer { background:var(--akzent); color:var(--akzent-text); border-color:var(--akzent); }
-  .knopf.klein-k { padding:2px 8px; font-size:12px; font-weight:600; color:var(--text2); }
-  .knopf:disabled { opacity:.5; cursor:not-allowed; }
-  .knopf:focus-visible, input:focus-visible, select:focus-visible { outline:2px solid var(--text); outline-offset:2px; }
-  input[type=number], input[type=text], input[type=search], select { border:1px solid var(--linie); background:var(--karte); border-radius:8px; padding:6px 9px; max-width:100%; }
-  input[type=number] { width:150px; font-variant-numeric:tabular-nums; }
-  input:disabled, select:disabled { opacity:.7; }
-  .chip { display:inline-block; border-radius:999px; padding:1px 8px; font-size:12px; font-weight:600; background:var(--flaeche); color:var(--text2); white-space:nowrap; }
-  .chip.belegt { background:var(--gut-bg); color:var(--gut); }
-  .chip.entwurf { background:var(--warn-bg); color:var(--warn); }
-  .chip.leitstand { background:var(--info-bg); color:var(--info); }
-  .chip.env { background:var(--warn-bg); color:var(--warn); }
-  .hinweis { background:var(--flaeche); border-radius:10px; padding:10px 12px; color:var(--text2); font-size:13px; margin:10px 0 0; }
+  .wrap { max-width:960px; margin:0 auto; padding:0 16px; }
+  main.wrap { padding-top:20px; padding-bottom:96px; }
+  h1 { font-size:20px; margin:0; }
+  .kopfzeile { display:flex; align-items:baseline; gap:12px; flex-wrap:wrap; }
+  .stand-kurz { color:var(--leise); font-size:13px; }
+  .stand-kurz button { background:none; border:0; padding:0; color:var(--text2); text-decoration:underline; text-underline-offset:2px; cursor:pointer; font-size:13px; }
+  .stand-lang { margin-top:8px; font-size:12px; color:var(--text2); background:var(--flaeche); border-radius:10px; padding:10px 12px; display:grid; grid-template-columns:auto 1fr; gap:2px 14px; }
+  .stand-lang b { font-weight:600; color:var(--leise); }
+  .hinweis { background:var(--flaeche); border-radius:10px; padding:10px 12px; color:var(--text2); font-size:13px; margin-top:12px; }
   .hinweis.fehler { background:var(--krit-bg); color:var(--krit); }
   .hinweis ul { margin:4px 0 0; padding-left:18px; }
-  .stand { display:grid; grid-template-columns:repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap:10px; margin-top:14px; }
-  .stand div { background:var(--flaeche); border-radius:10px; padding:8px 12px; min-width:0; }
-  .stand b { display:block; font-size:12px; color:var(--leise); font-weight:600; }
-  .stand span { font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
 
-  .feld { display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, 1.25fr); gap:6px 20px; padding:14px 0; border-top:1px solid var(--linie); }
-  .feld:first-of-type { border-top:0; }
-  .feld.geaendert { background:linear-gradient(90deg, var(--info-bg), transparent 60%); margin:0 -20px; padding-left:20px; padding-right:20px; }
-  .feld-name { font-weight:600; }
-  .feld-text { color:var(--text2); font-size:13px; margin-top:2px; }
-  .feld-wert { display:flex; flex-direction:column; gap:6px; align-items:flex-start; min-width:0; }
-  .feld-meta { display:flex; gap:6px; flex-wrap:wrap; align-items:center; font-size:12px; color:var(--leise); }
-  .auswahl { display:flex; flex-wrap:wrap; gap:6px; }
-  .auswahl label { display:inline-flex; align-items:center; gap:5px; border:1px solid var(--linie); border-radius:999px; padding:3px 10px 3px 7px; font-size:12px; cursor:pointer; background:var(--karte); user-select:none; }
-  .auswahl label:has(input:checked) { border-color:var(--text); background:var(--flaeche); font-weight:600; }
-  .auswahl label:has(input:disabled) { cursor:default; }
-  .auswahl input { margin:0; accent-color:var(--akzent); }
-  .schalter { display:inline-flex; align-items:center; gap:8px; cursor:pointer; }
-  .schalter input { width:16px; height:16px; accent-color:var(--akzent); margin:0; }
+  /* Unterreiter */
+  .reiter { display:flex; gap:4px; margin:18px 0 14px; overflow-x:auto; scrollbar-width:none; border-bottom:1px solid var(--linie); }
+  .reiter::-webkit-scrollbar { display:none; }
+  .reiter button { position:relative; background:none; border:0; padding:8px 10px 10px; font-weight:600; color:var(--text2); cursor:pointer; white-space:nowrap; display:flex; align-items:center; gap:6px; }
+  .reiter button:hover { color:var(--text); }
+  .reiter button[aria-selected="true"] { color:var(--text); }
+  .reiter button[aria-selected="true"]::after { content:''; position:absolute; left:10px; right:10px; bottom:-1px; height:2px; border-radius:2px; background:var(--text); }
+  .zahl-badge { min-width:18px; height:18px; padding:0 5px; border-radius:999px; background:var(--info-bg); color:var(--info); font-size:11px; display:inline-grid; place-items:center; font-weight:700; }
 
-  .tabelle { overflow-x:auto; -webkit-overflow-scrolling:touch; }
-  table { border-collapse:collapse; width:100%; font-size:13px; }
-  th, td { text-align:left; padding:6px 8px; border-bottom:1px solid var(--linie); vertical-align:middle; }
-  th { color:var(--text2); font-weight:600; white-space:nowrap; }
-  td.code { font-family:ui-monospace, SFMono-Regular, Menlo, monospace; font-size:12px; white-space:nowrap; }
-  tr.geaendert td { background:var(--info-bg); }
-  td select { padding:3px 6px; }
+  .karte { background:var(--karte); border:1px solid var(--linie); border-radius:14px; padding:4px 18px; margin-bottom:16px; }
+  .karte-kopf { padding:14px 0 4px; }
+  .karte-kopf h2 { margin:0; font-size:15px; }
+  .karte-kopf p { margin:2px 0 6px; color:var(--text2); font-size:13px; }
+
+  /* Zeile: Name | Eingabe | Status */
+  .feld { display:grid; grid-template-columns:minmax(0, 1fr) auto; gap:4px 16px; align-items:center; padding:11px 0; border-top:1px solid var(--linie); }
+  .karte-kopf + .feld { border-top:0; }
+  .feld-name { display:flex; align-items:center; gap:6px; min-width:0; }
+  .feld-name button { background:none; border:0; padding:0; text-align:left; cursor:pointer; font-weight:600; color:var(--text); }
+  .feld-name button:hover .info { color:var(--text); }
+  .info { color:var(--leise); font-size:12px; font-weight:500; margin-left:4px; }
+  .nr { font-size:11px; color:var(--leise); font-weight:600; font-variant-numeric:tabular-nums; }
+  .feld-wert { display:flex; align-items:center; gap:8px; justify-content:flex-end; flex-wrap:wrap; }
+  .einheit { color:var(--leise); font-size:13px; min-width:34px; }
+  .feld-detail { grid-column:1 / -1; font-size:13px; color:var(--text2); background:var(--flaeche); border-radius:8px; padding:8px 10px; }
+  .feld-unter { grid-column:1 / -1; display:flex; gap:8px; flex-wrap:wrap; align-items:center; font-size:12px; color:var(--leise); margin-top:-2px; }
+  .marke { display:inline-flex; align-items:center; gap:4px; font-size:11px; font-weight:600; border-radius:999px; padding:1px 7px; white-space:nowrap; }
+  .marke.entwurf { background:var(--warn-bg); color:var(--warn); }
+  .marke.leitstand { background:var(--info-bg); color:var(--info); }
+  .marke.env { background:var(--warn-bg); color:var(--warn); }
+  .marke.ungespeichert { background:var(--akzent); color:var(--akzent-text); }
+  .link { background:none; border:0; padding:0; color:var(--text2); font-size:12px; text-decoration:underline; text-underline-offset:2px; cursor:pointer; }
+
+  input[type=number], input[type=text], input[type=search], select { border:1px solid var(--linie); background:var(--karte); border-radius:8px; padding:5px 9px; max-width:100%; }
+  input[type=number] { width:110px; text-align:right; font-variant-numeric:tabular-nums; }
+  input:disabled, select:disabled { opacity:.7; }
+  .knopf { border:1px solid var(--linie); background:var(--karte); border-radius:8px; padding:6px 12px; font-weight:600; cursor:pointer; white-space:nowrap; }
+  .knopf.primaer { background:var(--akzent); color:var(--akzent-text); border-color:var(--akzent); }
+  .knopf:disabled { opacity:.5; cursor:not-allowed; }
+  :is(.knopf, .link, .reiter button, .feld-name button, input, select, .chip-x):focus-visible { outline:2px solid var(--text); outline-offset:2px; }
+
+  /* Schalter */
+  .schalter { position:relative; display:inline-flex; align-items:center; gap:8px; cursor:pointer; font-size:13px; color:var(--text2); }
+  .schalter input { appearance:none; width:34px; height:20px; border-radius:999px; background:var(--linie); margin:0; cursor:pointer; position:relative; transition:background .15s; }
+  .schalter input::after { content:''; position:absolute; top:2px; left:2px; width:16px; height:16px; border-radius:50%; background:#fff; box-shadow:0 1px 2px rgba(0,0,0,.25); transition:transform .15s; }
+  .schalter input:checked { background:var(--akzent); }
+  .schalter input:checked::after { transform:translateX(14px); background:var(--akzent-text); }
+  .schalter input:focus-visible { outline:2px solid var(--text); outline-offset:2px; }
+
+  /* Wochentage */
+  .tage { display:inline-flex; border:1px solid var(--linie); border-radius:8px; overflow:hidden; }
+  .tage label { position:relative; width:32px; text-align:center; padding:4px 0; font-size:12px; font-weight:600; color:var(--text2); cursor:pointer; border-left:1px solid var(--linie); }
+  .tage label:first-child { border-left:0; }
+  .tage input { position:absolute; opacity:0; inset:0; margin:0; cursor:pointer; }
+  .tage label:has(input:checked) { background:var(--akzent); color:var(--akzent-text); }
+  .tage label:has(input:focus-visible) { outline:2px solid var(--text); outline-offset:-2px; }
+
+  /* Codes als Chips */
+  .chips { display:flex; flex-wrap:wrap; gap:6px; justify-content:flex-end; align-items:center; max-width:520px; }
+  .chip { display:inline-flex; align-items:center; gap:2px; border:1px solid var(--linie); background:var(--flaeche); border-radius:999px; padding:1px 4px 1px 9px; font-size:12px; font-family:ui-monospace, SFMono-Regular, Menlo, monospace; }
+  .chip-x { background:none; border:0; width:20px; height:20px; border-radius:50%; cursor:pointer; color:var(--leise); line-height:1; }
+  .chip-x:hover { background:var(--linie); color:var(--text); }
+  .chips select { font-size:12px; padding:3px 6px; }
+
+  /* Überblick */
+  .abw { display:grid; grid-template-columns:minmax(0, 1fr) auto; gap:4px 16px; padding:9px 0; border-top:1px solid var(--linie); font-size:13px; }
+  .karte-kopf + .abw { border-top:0; }
+  .abw .wert { font-variant-numeric:tabular-nums; white-space:nowrap; }
+  .abw .alt { color:var(--leise); text-decoration:line-through; margin-right:6px; }
+  .leer { color:var(--leise); padding:6px 0 14px; font-size:13px; }
+
+  /* Befundregeln */
+  .werkzeug { display:flex; gap:10px; align-items:center; flex-wrap:wrap; padding:4px 0 10px; }
+  .werkzeug input[type=search] { flex:1; min-width:180px; }
+  .gruppe { display:flex; border:1px solid var(--linie); border-radius:8px; overflow:hidden; }
+  .gruppe button { background:none; border:0; border-left:1px solid var(--linie); padding:4px 10px; font-size:12px; font-weight:600; color:var(--text2); cursor:pointer; }
+  .gruppe button:first-child { border-left:0; }
+  .gruppe button[aria-pressed="true"] { background:var(--akzent); color:var(--akzent-text); }
+  .regel { display:grid; grid-template-columns:minmax(0, 1fr) auto auto 28px; gap:8px; align-items:center; padding:8px 0; border-top:1px solid var(--linie); }
+  .regel-code { font-family:ui-monospace, SFMono-Regular, Menlo, monospace; font-size:12px; font-weight:600; overflow-wrap:anywhere; }
+  .regel-titel { color:var(--text2); font-size:12px; }
+  .regel select { font-size:12px; padding:3px 6px; }
+  .regel .weg { font-size:11px; font-weight:700; color:var(--leise); margin-left:6px; white-space:nowrap; }
+  .ruecksetzen { background:none; border:0; width:26px; height:26px; border-radius:6px; cursor:pointer; color:var(--leise); }
+  .ruecksetzen:hover { background:var(--flaeche); color:var(--text); }
 
   .leiste { position:fixed; left:0; right:0; bottom:0; background:var(--karte); border-top:1px solid var(--linie); box-shadow:0 -6px 20px rgba(0,0,0,.08); z-index:25; }
   .leiste .wrap { display:flex; align-items:center; gap:10px; padding-top:10px; padding-bottom:10px; flex-wrap:wrap; }
+  .leiste .raum { flex:1; }
   .meldung { position:fixed; bottom:72px; left:50%; transform:translateX(-50%); background:var(--akzent); color:var(--akzent-text); padding:8px 14px; border-radius:10px; display:none; z-index:30; max-width:calc(100% - 32px); }
-  @media (max-width: 760px) {
+
+  @media (max-width: 640px) {
     .feld { grid-template-columns:1fr; }
-    .feld.geaendert { margin:0 -16px; padding-left:16px; padding-right:16px; }
-    .karte { padding:16px; }
+    .feld-wert, .chips { justify-content:flex-start; }
+    .regel { grid-template-columns:minmax(0, 1fr) auto 28px; }
+    .regel .empf { grid-column:1 / 3; justify-self:start; }
+    .karte { padding:4px 14px; }
   }
+  @media (prefers-reduced-motion: reduce) { .schalter input, .schalter input::after { transition:none; } }
 </style>
 </head>
 <body>
@@ -97,29 +148,16 @@
 <script src="/static/kopf.js"></script>
 
 <main class="wrap">
-  <section class="karte">
-    <h2>Grenzwerte</h2>
-    <p class="unter">Grundlage ist die Konfigurationsdatei <code id="datei">konfiguration/…</code>. Änderungen hier werden als Abweichung
-      gespeichert und gelten ab der nächsten Prüfung, ohne Neustart. Jede Prüfung speichert, mit welchen Werten sie gelaufen ist
-      (Fingerabdruck). Unternehmensangaben, Zuständige und Suchmuster werden nur in der Datei gepflegt.</p>
-    <div class="stand" id="stand"></div>
-    <div id="nur-lesen" class="hinweis" hidden>Nur Admins können Grenzwerte ändern.</div>
-    <div id="fehler" class="hinweis fehler" hidden></div>
-  </section>
-  <div id="abschnitte"></div>
-  <section class="karte" id="befund-karte">
-    <div class="zeile">
-      <h2 class="raum">Befundregeln</h2>
-      <input type="search" id="befund-filter" placeholder="Code oder Titel filtern" aria-label="Befundregeln filtern">
-      <label class="schalter klein"><input type="checkbox" id="befund-nur"> nur abweichende</label>
-    </div>
-    <p class="unter">Schwere und Empfehlung je Befundcode (S1). Die Schwere entscheidet über den Weg: <b>kritisch</b> → C,
-      <b>warnung</b> → B, <b>info</b> → A. Ein Code, der beanstanden soll, braucht ein Kriterium (Spalte „Krit.“).</p>
-    <div class="tabelle"><table>
-      <thead><tr><th>Code</th><th>Titel</th><th>Krit.</th><th>Schwere</th><th>Empfehlung</th><th>Quelle</th></tr></thead>
-      <tbody id="befunde"></tbody>
-    </table></div>
-  </section>
+  <div class="kopfzeile">
+    <h1>Grenzwerte</h1>
+    <span class="stand-kurz" id="stand-kurz"></span>
+  </div>
+  <div class="stand-lang" id="stand-lang" hidden></div>
+  <div id="nur-lesen" class="hinweis" hidden>Nur Admins können Grenzwerte ändern.</div>
+  <div id="fehler" class="hinweis fehler" hidden></div>
+
+  <nav class="reiter" id="reiter" role="tablist" aria-label="Bereiche"></nav>
+  <div id="inhalt"></div>
 </main>
 
 <div class="leiste" id="leiste" hidden>
@@ -136,9 +174,10 @@ const $ = s => document.querySelector(s);
 const el = (tag, attrs = {}, ...kinder) => {
   const e = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs)) {
-    if (k === 'text') e.textContent = v; else if (v === true) e.setAttribute(k, ''); else if (v !== false && v != null) e.setAttribute(k, v);
+    if (k === 'text') e.textContent = v; else if (k.startsWith('on')) e[k] = v;
+    else if (v === true) e.setAttribute(k, ''); else if (v !== false && v != null) e.setAttribute(k, v);
   }
-  e.append(...kinder.filter(k => k != null));
+  e.append(...kinder.filter(k => k != null && k !== false));
   return e;
 };
 const api = async (url, opt = {}) => {
@@ -154,49 +193,76 @@ function meldung(t) { const m = $('#meldung'); m.textContent = t; m.style.displa
 
 const TAGE = ['montag', 'dienstag', 'mittwoch', 'donnerstag', 'freitag', 'samstag', 'sonntag'];
 const SCHWEREN = ['info', 'warnung', 'kritisch'], EMPFEHLUNGEN = ['freigeben', 'klaeren', 'ablehnen'];
-const NAMEN = {
-  'freigabe.grenze_sachbearbeitung': 'Grenze Sachbearbeitung (€ brutto, bis einschl.)',
-  'freigabe.grenze_abteilungsleitung': 'Grenze Abteilungsleitung (€ brutto, bis einschl.)',
-  'freigabe.frist_freigabe_arbeitstage': 'Freigabefrist (Arbeitstage)',
-  'freigabe.frist_geschaeftsfuehrung_werktage': 'Frist Geschäftsführung (Werktage)',
-  'freigabe.sammelfreigabe_bis_brutto': 'Sammelfreigabe bis (€ brutto)',
-  'freigabe.zahlungslauf_wochentage': 'Zahlungslauf-Tage',
-  'freigabe.freigabe_vorlauf_tage': 'Freigabe vor dem Zahlungslauf (Tage)',
-  'freigabe.skonto_knapp_tage': 'Skonto „knapp“ bis (Tage bis zum Lauf)',
-  'wege.agent_pruefung_ab_brutto': 'Agent prüft zusätzlich über (€ brutto, B7)',
-  'wege.verschaerfte_warnungen': 'Verschärfte Warnungen → Weg C',
-  'wege.verschaerfte_hinweise': 'Verschärfte Hinweise → Weg B',
-  'wege.srw_nie_milder_als_regeln': 'SRW-Agent nie milder als die Regeln',
-  'pruefung.preis_toleranz_rechnung': 'Preistoleranz je Rechnung (€, nur Mehrpreise)',
-  'pruefung.rechen_toleranz_position': 'Rechentoleranz Positionen und USt (€)',
-  'pruefung.rechen_toleranz_summe': 'Rechentoleranz Netto + USt = Brutto (€)',
-  'pruefung.rechen_toleranz_pdf_xml': 'Toleranz PDF ↔ XML (€)',
-  'pruefung.anlagegut_grenze_netto': 'Anlagegut-Hinweis über (€ netto)',
-  'pruefung.frist_bankaenderung_mail_tage': 'Rückblick Bankänderungs-Mails (Tage)',
-  'pruefung.dublette_gleicher_betrag_tage': 'Mögliche Dublette: Zeitraum (Tage)',
-  'pruefung.dublette_wiederkehrend_ab_anzahl': 'Keine Dubletten-Warnung ab (gleiche Beträge)',
-  'pruefung.wiederkehrend_ab_anzahl': 'Wiederkehrende Leistung ab (Rechnungen ohne Bestellung)',
-  'pruefung.wiederkehrend_zahlungsbedingungen': '… oder bei Zahlungsbedingung',
-  'aehnlichkeit.name_lieferant': 'Name ↔ Lieferantenstamm',
-  'aehnlichkeit.name_register': 'Name ↔ Handelsregister (nach Nummer)',
-  'aehnlichkeit.register_nach_firma': 'Firma ↔ Handelsregister (nach Name)',
-  'aehnlichkeit.name_historie': 'Name ↔ Absender im ArchivPlus',
-  'aehnlichkeit.artikel_bezeichnung': 'Rechnungsposition ↔ Bestellposition',
-  'aehnlichkeit.domain_imitat_max_abstand': 'Domain-Imitat: höchstens abweichende Zeichen',
-  'aehnlichkeit.domain_imitat_min_laenge': 'Domain-Imitat: Kern länger als (Zeichen)',
-  'dokument.ocr_dpi': 'Texterkennung (dpi)',
-  'dokument.seitenbild_dpi': 'Seitenbild für den Agenten (dpi)',
-};
+// Weg eines Codes nach dem aktuellen Entwurf: verschärfte Warnungen gehen nach C, verschärfte Hinweise nach B
+function wegVon(code) {
+  const s = BEFUND[code].schwere;
+  if (s === 'kritisch' || ENTWURF['wege.verschaerfte_warnungen'].includes(code)) return 'C';
+  if (s === 'warnung' || ENTWURF['wege.verschaerfte_hinweise'].includes(code)) return 'B';
+  return 'A';
+}
 
-let D = null, ENTWURF = {}, BEFUND = {}, DARF = false;
+// Anzeige je Feld: kurzer Name und Einheit (Herkunft und Begründung kommen aus dem Kommentar in der Datei)
+const FELD = {
+  'freigabe.grenze_sachbearbeitung': ['Grenze Sachbearbeitung', '€'],
+  'freigabe.grenze_abteilungsleitung': ['Grenze Abteilungsleitung', '€'],
+  'freigabe.frist_freigabe_arbeitstage': ['Freigabefrist', 'Arbeitstage'],
+  'freigabe.frist_geschaeftsfuehrung_werktage': ['Frist Geschäftsführung', 'Werktage'],
+  'freigabe.sammelfreigabe_bis_brutto': ['Sammelfreigabe bis', '€'],
+  'freigabe.zahlungslauf_wochentage': ['Zahlungslauf'],
+  'freigabe.freigabe_vorlauf_tage': ['Freigabe vor dem Zahlungslauf', 'Tage'],
+  'freigabe.skonto_knapp_tage': ['Skonto „knapp“ ab', 'Tage vorher'],
+  'wege.agent_pruefung_ab_brutto': ['Agent prüft zusätzlich über (B7)', '€'],
+  'wege.verschaerfte_warnungen': ['Direkt zu Weg C (verschärfte Warnungen)'],
+  'wege.verschaerfte_hinweise': ['Hinweise, die zu Weg B führen'],
+  'wege.srw_nie_milder_als_regeln': ['SRW-Agent nie milder als die Regeln'],
+  'pruefung.preis_toleranz_rechnung': ['Preistoleranz je Rechnung', '€'],
+  'pruefung.rechen_toleranz_position': ['Rechentoleranz Positionen/USt', '€'],
+  'pruefung.rechen_toleranz_summe': ['Rechentoleranz Netto + USt', '€'],
+  'pruefung.rechen_toleranz_pdf_xml': ['Toleranz PDF ↔ XML', '€'],
+  'pruefung.anlagegut_grenze_netto': ['Anlagegut-Hinweis über', '€ netto'],
+  'pruefung.frist_bankaenderung_mail_tage': ['Rückblick Bankänderungs-Mails', 'Tage'],
+  'pruefung.dublette_gleicher_betrag_tage': ['Mögliche Dublette: Zeitraum', 'Tage'],
+  'pruefung.dublette_wiederkehrend_ab_anzahl': ['Keine Dublette ab gleichen Beträgen', 'mal'],
+  'pruefung.wiederkehrend_ab_anzahl': ['Wiederkehrende Leistung ab', 'Rechnungen'],
+  'pruefung.wiederkehrend_zahlungsbedingungen': ['… oder Zahlungsbedingung'],
+  'aehnlichkeit.name_lieferant': ['Name ↔ Lieferantenstamm'],
+  'aehnlichkeit.name_register': ['Name ↔ Handelsregister (Nummer)'],
+  'aehnlichkeit.register_nach_firma': ['Firma ↔ Handelsregister (Name)'],
+  'aehnlichkeit.name_historie': ['Name ↔ ArchivPlus-Absender'],
+  'aehnlichkeit.artikel_bezeichnung': ['Rechnungs- ↔ Bestellposition'],
+  'aehnlichkeit.domain_imitat_max_abstand': ['Domain-Imitat: max. Abstand', 'Zeichen'],
+  'aehnlichkeit.domain_imitat_min_laenge': ['Domain-Imitat: Kern länger als', 'Zeichen'],
+  'dokument.ocr_dpi': ['Texterkennung', 'dpi'],
+  'dokument.seitenbild_dpi': ['Seitenbild für den Agenten', 'dpi'],
+};
+const KERN = ['freigabe.grenze_sachbearbeitung', 'freigabe.grenze_abteilungsleitung', 'wege.agent_pruefung_ab_brutto',
+              'pruefung.preis_toleranz_rechnung', 'wege.srw_nie_milder_als_regeln'];
+const REITER = [
+  { id: 'ueberblick', titel: 'Überblick', text: 'Die wichtigsten Stellschrauben für die Evaluation. Alles Weitere in den anderen Reitern.' },
+  { id: 'freigabe', titel: 'Freigabe & Fristen', text: 'Wer freigibt und bis wann (Freigaberichtlinie 2024).' },
+  { id: 'wege', titel: 'Wege A/B/C', text: 'Welche Rechnungen der Agent zusätzlich prüft und welche direkt eskaliert werden.' },
+  { id: 'pruefung', titel: 'Prüfschwellen', text: 'Ab wann ein Befund entsteht.' },
+  { id: 'aehnlichkeit', titel: 'Ähnlichkeit', text: 'Wie ähnlich Namen sein müssen (0 bis 1). Höher = strenger, weniger Zuordnungen.' },
+  { id: 'dokument', titel: 'Dokumente', text: 'Auflösung beim Lesen von Scans.' },
+  { id: 'befunde', titel: 'Befundregeln', text: 'Schwere je Befund. Sie bestimmt den Weg: kritisch → C, warnung → B (verschärfte Warnungen → C), info → A.' },
+];
+
+let D = null, ENTWURF = {}, BEFUND = {}, DARF = false, AKTIV = 'ueberblick', OFFEN = new Set();
+const befundFilter = { text: '', weg: 'alle' };
 const gleich = (a, b) => JSON.stringify(Array.isArray(a) ? [...a].sort() : a) === JSON.stringify(Array.isArray(b) ? [...b].sort() : b);
+const feldVon = pfad => D.felder.find(f => f.pfad === pfad);
 const zahl = v => typeof v === 'number' ? v.toLocaleString('de-DE', { maximumFractionDigits: 4 }) : v;
 function zeigeWert(f, v) {
   if (v === false && f.typ === 'betrag_oder_aus') return 'aus';
   if (typeof v === 'boolean') return v ? 'an' : 'aus';
-  if (Array.isArray(v)) return v.length ? v.join(', ') : '–';
-  return String(zahl(v));
+  if (f.typ === 'wochentage') return v.map(t => t[0].toUpperCase() + t.slice(1, 2)).join(', ');
+  if (Array.isArray(v)) return v.length ? v.join(', ') : 'keine';
+  const e = FELD[f.pfad]?.[1];
+  return String(zahl(v)) + (e ? ' ' + e : '');
 }
+const abweichend = f => !gleich(ENTWURF[f.pfad], f.datei);              // weicht von der Datei ab (gespeichert oder nicht)
+const ungespeichert = f => !gleich(ENTWURF[f.pfad], f.wirksam);
+const befundUngespeichert = b => !gleich(BEFUND[b.code], b.wirksam);
 
 async function laden() {
   try { D = await api('/api/grenzwerte'); } catch (e) { fehlerZeigen(e); return; }
@@ -206,6 +272,7 @@ async function laden() {
   $('#fehler').hidden = true;
   $('#nur-lesen').hidden = DARF;
   if (D.fehler_leitstand?.length) fehlerZeigen({ message: 'Gespeicherte Abweichungen sind ungültig, es gilt die Datei:', liste: D.fehler_leitstand });
+  standZeichnen();
   zeichnen();
 }
 
@@ -215,115 +282,171 @@ function fehlerZeigen(e) {
   box.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
 }
 
-function zeichnen() {
+function standZeichnen() {
   const s = D.stand;
-  $('#datei').textContent = `konfiguration/${s.datei}`;
   const n = Object.keys(s.leitstand_abweichungen || {}).length;
+  const knopf = el('button', { type: 'button', 'aria-expanded': 'false', text: 'Details' });
+  knopf.onclick = () => { const l = $('#stand-lang'); l.hidden = !l.hidden; knopf.setAttribute('aria-expanded', String(!l.hidden)); };
+  $('#stand-kurz').replaceChildren(`konfiguration/${s.datei} · Stand ${s.stand} · ${n ? `${n} im Leitstand geändert` : 'wie in der Datei'} · `, knopf);
   const env = Object.entries(s.env_abweichungen || {}).map(([k, v]) => `${k}=${v}`).join(', ');
-  $('#stand').replaceChildren(
-    el('div', {}, el('b', { text: 'Datei' }), el('span', { text: `${s.mandant} · Stand ${s.stand} · ${s.fingerabdruck}` })),
-    el('div', {}, el('b', { text: 'Im Leitstand geändert' }), el('span', { text: n ? `${n} ${n === 1 ? 'Wert' : 'Werte'}${s.leitstand_von ? ' · ' + s.leitstand_von : ''}${s.leitstand_geaendert_am ? ' · ' + new Date(s.leitstand_geaendert_am).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' }) : ''}` : 'nichts' })),
-    el('div', {}, el('b', { text: 'Variante aus der .env' }), el('span', { text: env || 'keine' })),
-    el('div', {}, el('b', { text: 'Wirksam (Fingerabdruck)' }), el('span', { text: `${s.fingerabdruck_wirksam} · Regelversion ${D.regelversion}` })),
+  const wann = s.leitstand_geaendert_am ? new Date(s.leitstand_geaendert_am).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' }) : null;
+  $('#stand-lang').replaceChildren(
+    el('b', { text: 'Datei' }), el('span', { text: `${s.mandant}, Stand ${s.stand}, Fingerabdruck ${s.fingerabdruck}` }),
+    el('b', { text: 'Leitstand' }), el('span', { text: n ? `${n} ${n === 1 ? 'Wert' : 'Werte'} geändert${s.leitstand_von ? ' von ' + s.leitstand_von : ''}${wann ? ', ' + wann : ''}` : 'keine Änderungen' }),
+    el('b', { text: '.env' }), el('span', { text: env || 'keine Variante' }),
+    el('b', { text: 'Wirksam' }), el('span', { text: `Fingerabdruck ${s.fingerabdruck_wirksam}, Regelversion ${D.regelversion} – steht in jeder Prüfung` }),
+    el('b', { text: 'Nur in der Datei' }), el('span', { text: 'Unternehmensangaben, Zuständige, Suchmuster für Zuschläge und Anweisungen' }),
   );
-  const box = $('#abschnitte'); box.replaceChildren();
-  for (const [abschnitt, titel] of Object.entries(D.abschnitte)) {
-    const karte = el('section', { class: 'karte' }, el('h2', { text: titel }));
-    D.felder.filter(f => f.abschnitt === abschnitt).forEach(f => karte.append(feldZeile(f)));
-    box.append(karte);
+}
+
+function zaehler(id) {
+  if (id === 'befunde') return D.befunde.filter(b => !gleich(BEFUND[b.code], b.standard)).length;
+  if (id === 'ueberblick') return 0;
+  return D.felder.filter(f => f.abschnitt === id && abweichend(f)).length;
+}
+
+function zeichnen() {
+  $('#reiter').replaceChildren(...REITER.map(r => {
+    const n = zaehler(r.id);
+    const b = el('button', { type: 'button', role: 'tab', 'aria-selected': String(r.id === AKTIV), id: 'r-' + r.id },
+      r.titel, n ? el('span', { class: 'zahl-badge', title: `${n} weichen von der Datei ab`, text: String(n) }) : null);
+    b.onclick = () => { AKTIV = r.id; history.replaceState(null, '', '#' + r.id); zeichnen(); };
+    return b;
+  }));
+  const r = REITER.find(x => x.id === AKTIV);
+  const inhalt = $('#inhalt'); inhalt.replaceChildren();
+  if (AKTIV === 'ueberblick') {
+    const karte = el('section', { class: 'karte' }, el('div', { class: 'karte-kopf' }, el('h2', { text: 'Wichtigste Werte' }), el('p', { text: r.text })));
+    KERN.forEach(p => karte.append(...feldZeile(feldVon(p))));
+    inhalt.append(karte, abweichungenKarte());
+  } else if (AKTIV === 'befunde') {
+    inhalt.append(befundKarte(r));
+  } else {
+    const karte = el('section', { class: 'karte' }, el('div', { class: 'karte-kopf' }, el('h2', { text: r.titel }), el('p', { text: r.text })));
+    D.felder.filter(f => f.abschnitt === AKTIV).forEach(f => karte.append(...feldZeile(f)));
+    inhalt.append(karte);
   }
-  befundeZeichnen();
   leiste();
 }
 
-function quelleChip(quelle, env) {
-  if (quelle === 'leitstand') return el('span', { class: 'chip leitstand', text: 'im Leitstand geändert' });
-  if (quelle === 'env') return el('span', { class: 'chip env', text: `.env: ${env}` });
+function abweichungenKarte() {
+  const karte = el('section', { class: 'karte' }, el('div', { class: 'karte-kopf' }, el('h2', { text: 'Abweichungen von der Datei' }),
+    el('p', { text: 'Was gerade anders ist als in konfiguration/' + D.stand.datei + '.' })));
+  const zeilen = [];
+  D.felder.filter(abweichend).forEach(f => {
+    const ziel = REITER.find(x => x.id === f.abschnitt);
+    const link = el('button', { type: 'button', class: 'link', text: ziel.titel });
+    link.onclick = () => { AKTIV = ziel.id; zeichnen(); };
+    zeilen.push(el('div', { class: 'abw' },
+      el('div', {}, el('div', { text: FELD[f.pfad]?.[0] || f.schluessel }), el('div', { class: 'feld-unter' }, link, quelleMarke(f))),
+      el('div', { class: 'wert' }, el('span', { class: 'alt', text: zeigeWert(f, f.datei) }), zeigeWert(f, ENTWURF[f.pfad]))));
+  });
+  D.befunde.filter(b => !gleich(BEFUND[b.code], b.standard)).forEach(b => {
+    const link = el('button', { type: 'button', class: 'link', text: 'Befundregeln' });
+    link.onclick = () => { AKTIV = 'befunde'; zeichnen(); };
+    zeilen.push(el('div', { class: 'abw' },
+      el('div', {}, el('div', { class: 'regel-code', text: b.code }), el('div', { class: 'feld-unter' }, link)),
+      el('div', { class: 'wert' }, el('span', { class: 'alt', text: b.standard.schwere }), BEFUND[b.code].schwere)));
+  });
+  karte.append(...(zeilen.length ? zeilen : [el('div', { class: 'leer', text: 'Keine – alle Werte wie in der Datei.' })]));
+  return karte;
+}
+
+function quelleMarke(f) {
+  if (ungespeichert(f)) return el('span', { class: 'marke ungespeichert', text: 'nicht gespeichert' });
+  if (f.quelle === 'leitstand') return el('span', { class: 'marke leitstand', text: 'im Leitstand geändert' });
+  if (f.quelle === 'env') return el('span', { class: 'marke env', text: `.env: ${f.env}` });
   return null;
 }
 
 function feldZeile(f) {
   const m = /^([A-Z]\d+)\s*\[(\w+)\]\s*/.exec(f.beschreibung || '');
   const text = m ? f.beschreibung.slice(m[0].length) : f.beschreibung;
-  const geaendert = !gleich(ENTWURF[f.pfad], f.wirksam);
-  const zeile = el('div', { class: 'feld' + (geaendert ? ' geaendert' : ''), 'data-pfad': f.pfad });
-  const kopf = el('div', {},
-    el('div', { class: 'feld-name' }, NAMEN[f.pfad] || f.schluessel),
-    text ? el('div', { class: 'feld-text', text }) : null);
-  const meta = el('div', { class: 'feld-meta' },
-    m ? el('span', { class: 'chip', text: m[1] }) : null,
-    m ? el('span', { class: 'chip ' + m[2], text: m[2] }) : null,
-    quelleChip(f.quelle, f.env),
-    el('span', { text: `Datei: ${zeigeWert(f, f.datei)}` }));
-  const zurueck = !gleich(ENTWURF[f.pfad], f.basis) && DARF
-    ? el('button', { class: 'knopf klein-k', type: 'button', title: f.quelle === 'env' || f.env ? 'Auf Datei bzw. .env-Variante zurücksetzen' : 'Auf den Wert der Datei zurücksetzen' }, 'Zurücksetzen')
-    : null;
-  if (zurueck) zurueck.onclick = () => setzen(f.pfad, structuredClone(f.basis));
-  if (zurueck) meta.append(zurueck);
-  zeile.append(kopf, el('div', { class: 'feld-wert' }, eingabe(f), meta));
-  return zeile;
+  const offen = OFFEN.has(f.pfad);
+  const name = el('button', { type: 'button', 'aria-expanded': String(offen), title: 'Herkunft anzeigen' },
+    FELD[f.pfad]?.[0] || f.schluessel, el('span', { class: 'info', 'aria-hidden': 'true', text: offen ? '▴' : 'ⓘ' }));
+  name.onclick = () => { offen ? OFFEN.delete(f.pfad) : OFFEN.add(f.pfad); zeichnen(); };
+  const zeile = el('div', { class: 'feld' },
+    el('div', { class: 'feld-name' }, name,
+      m ? el('span', { class: 'nr', text: m[1] }) : null,
+      m && m[2] === 'entwurf' ? el('span', { class: 'marke entwurf', title: 'Im Code gesetzt, nicht aus den Unterlagen belegt', text: 'Entwurf' }) : null),
+    el('div', { class: 'feld-wert' }, eingabe(f)));
+  const unter = [];
+  const marke = quelleMarke(f);
+  if (marke) unter.push(marke);
+  if (abweichend(f)) unter.push(el('span', { text: `Datei: ${zeigeWert(f, f.datei)}` }));
+  if (DARF && !gleich(ENTWURF[f.pfad], f.basis)) {
+    const z = el('button', { type: 'button', class: 'link', text: 'zurücksetzen' });
+    z.onclick = () => setzen(f.pfad, structuredClone(f.basis));
+    unter.push(z);
+  }
+  const extra = [];
+  if (unter.length) extra.push(el('div', { class: 'feld-unter' }, ...unter));
+  if (offen) extra.push(el('div', { class: 'feld-detail' }, m ? el('b', { text: `${m[1]} · ${m[2]} · ` }) : null, text || 'Keine Angabe in der Datei.'));
+  zeile.append(...extra);
+  return [zeile];
 }
 
-function setzen(pfad, wert) { ENTWURF[pfad] = wert; neuZeichnenFeld(pfad); leiste(); }
-function neuZeichnenFeld(pfad) {
-  const alt = document.querySelector(`.feld[data-pfad="${pfad}"]`);
-  const fokus = document.activeElement && alt?.contains(document.activeElement);
-  const neu = feldZeile(D.felder.find(f => f.pfad === pfad));
-  alt.replaceWith(neu);
-  if (fokus) neu.querySelector('input')?.focus();
-}
+function setzen(pfad, wert) { ENTWURF[pfad] = wert; zeichnen(); }
 
 function zahlEingabe(f, wert, beiAenderung) {
   const ganz = f.typ === 'ganzzahl';
-  const i = el('input', { type: 'number', min: 0, step: ganz ? 1 : (f.typ === 'anteil' ? 0.01 : 0.01), max: f.typ === 'anteil' ? 1 : null,
-                          inputmode: ganz ? 'numeric' : 'decimal', disabled: !DARF, 'aria-label': NAMEN[f.pfad] || f.schluessel });
+  const i = el('input', { type: 'number', min: 0, step: ganz ? 1 : 0.01, max: f.typ === 'anteil' ? 1 : null,
+                          inputmode: ganz ? 'numeric' : 'decimal', disabled: !DARF, 'aria-label': FELD[f.pfad]?.[0] || f.schluessel });
   i.value = wert;
   i.onchange = () => {
     if (i.value === '') { i.value = wert; return; }
-    const v = ganz ? Math.round(Number(i.value)) : Number(i.value);
-    beiAenderung(v);
+    beiAenderung(ganz ? Math.round(Number(i.value)) : Number(i.value));
   };
   return i;
+}
+const einheit = f => FELD[f.pfad]?.[1] ? el('span', { class: 'einheit', text: FELD[f.pfad][1] }) : null;
+
+function schalter(an, text, beiAenderung) {
+  const c = el('input', { type: 'checkbox', role: 'switch', disabled: !DARF }); c.checked = an;
+  c.onchange = () => beiAenderung(c.checked);
+  return el('label', { class: 'schalter' }, c, el('span', { text }));
 }
 
 function eingabe(f) {
   const w = ENTWURF[f.pfad];
-  if (['zahl', 'ganzzahl', 'anteil'].includes(f.typ)) return zahlEingabe(f, w, v => setzen(f.pfad, v));
-  if (f.typ === 'schalter') {
-    const c = el('input', { type: 'checkbox', disabled: !DARF }); c.checked = !!w;
-    c.onchange = () => setzen(f.pfad, c.checked);
-    return el('label', { class: 'schalter' }, c, el('span', { text: w ? 'an' : 'aus' }));
-  }
+  if (['zahl', 'ganzzahl', 'anteil'].includes(f.typ)) return el('span', { class: 'feld-wert' }, zahlEingabe(f, w, v => setzen(f.pfad, v)), einheit(f));
+  if (f.typ === 'schalter') return schalter(!!w, w ? 'an' : 'aus', v => setzen(f.pfad, v));
   if (f.typ === 'betrag_oder_aus') {
     const an = w !== false;
-    const c = el('input', { type: 'checkbox', disabled: !DARF }); c.checked = an;
-    c.onchange = () => setzen(f.pfad, c.checked ? (f.basis !== false ? f.basis : (f.datei !== false ? f.datei : 10000)) : false);
-    const box = el('div', { class: 'zeile' }, el('label', { class: 'schalter' }, c, el('span', { text: an ? 'an, über' : 'aus' })));
-    if (an) box.append(zahlEingabe({ ...f, typ: 'zahl' }, w, v => setzen(f.pfad, v)));
-    return box;
+    const s = schalter(an, an ? '' : 'aus', v => setzen(f.pfad, v ? (f.basis !== false ? f.basis : (f.datei !== false ? f.datei : 10000)) : false));
+    return el('span', { class: 'feld-wert' }, s, an ? zahlEingabe({ ...f, typ: 'zahl' }, w, v => setzen(f.pfad, v)) : null, an ? einheit(f) : null);
   }
   if (f.typ === 'wochentage') {
-    return el('div', { class: 'auswahl', role: 'group', 'aria-label': NAMEN[f.pfad] }, ...TAGE.map(t => {
-      const c = el('input', { type: 'checkbox', disabled: !DARF }); c.checked = w.includes(t);
+    return el('div', { class: 'tage', role: 'group', 'aria-label': FELD[f.pfad]?.[0] }, ...TAGE.map(t => {
+      const c = el('input', { type: 'checkbox', disabled: !DARF, 'aria-label': t }); c.checked = w.includes(t);
       c.onchange = () => {
         const neu = TAGE.filter(x => x === t ? c.checked : w.includes(x));
         if (!neu.length) { c.checked = true; meldung('Mindestens ein Zahlungslauf-Tag'); return; }
         setzen(f.pfad, neu);
       };
-      return el('label', {}, c, t[0].toUpperCase() + t.slice(1, 2));
+      return el('label', { title: t }, c, t[0].toUpperCase() + t.slice(1, 2));
     }));
   }
   if (f.pfad === 'wege.verschaerfte_warnungen' || f.pfad === 'wege.verschaerfte_hinweise') {
     const schwere = f.pfad.endsWith('warnungen') ? 'warnung' : 'info';
-    const codes = D.befunde.filter(b => BEFUND[b.code].schwere === schwere && b.kriterium || w.includes(b.code)).map(b => b.code);
-    return el('div', { class: 'auswahl', role: 'group', 'aria-label': NAMEN[f.pfad] }, ...codes.map(code => {
-      const c = el('input', { type: 'checkbox', disabled: !DARF }); c.checked = w.includes(code);
-      c.onchange = () => setzen(f.pfad, c.checked ? [...w, code].sort() : w.filter(x => x !== code));
-      return el('label', { title: D.befunde.find(b => b.code === code)?.titel || '' }, c, code);
+    const moeglich = D.befunde.filter(b => BEFUND[b.code].schwere === schwere && b.kriterium && !w.includes(b.code));
+    const box = el('div', { class: 'chips' }, ...w.map(code => {
+      const x = el('button', { type: 'button', class: 'chip-x', 'aria-label': `${code} entfernen`, text: '×', disabled: !DARF });
+      x.onclick = () => setzen(f.pfad, w.filter(c => c !== code));
+      return el('span', { class: 'chip', title: D.befunde.find(b => b.code === code)?.titel || '' }, code, DARF ? x : null);
     }));
+    if (!w.length) box.append(el('span', { class: 'einheit', text: 'keine' }));
+    if (DARF && moeglich.length) {
+      const s = el('select', { 'aria-label': 'Code hinzufügen' }, el('option', { value: '', text: '+ hinzufügen' }),
+        ...moeglich.map(b => el('option', { value: b.code, text: b.code })));
+      s.onchange = () => s.value && setzen(f.pfad, [...w, s.value].sort());
+      box.append(s);
+    }
+    return box;
   }
   if (f.typ === 'liste_str') {
-    const i = el('input', { type: 'text', disabled: !DARF, spellcheck: 'false', 'aria-label': NAMEN[f.pfad] || f.schluessel });
+    const i = el('input', { type: 'text', disabled: !DARF, spellcheck: 'false', size: 12, 'aria-label': FELD[f.pfad]?.[0] || f.schluessel });
     i.value = w.join(', ');
     i.onchange = () => setzen(f.pfad, i.value.split(',').map(x => x.trim().toUpperCase()).filter(Boolean));
     return i;
@@ -331,37 +454,51 @@ function eingabe(f) {
   return el('span', { text: zeigeWert(f, w) });
 }
 
-function befundeZeichnen() {
-  const filter = $('#befund-filter').value.trim().toLowerCase(), nur = $('#befund-nur').checked;
-  const zeilen = D.befunde.filter(b => (!filter || (b.code + ' ' + b.titel).toLowerCase().includes(filter))
-    && (!nur || b.quelle !== 'standard' || !gleich(BEFUND[b.code], b.wirksam))).map(b => {
-    const e = BEFUND[b.code];
-    const auswahl = (feld, werte) => {
-      const s = el('select', { disabled: !DARF, 'aria-label': `${feld} ${b.code}` }, ...werte.map(v => el('option', { value: v, text: v })));
-      s.value = e[feld];
-      s.onchange = () => { BEFUND[b.code] = { ...BEFUND[b.code], [feld]: s.value }; befundeZeichnen(); leiste(); };
-      return s;
-    };
-    const quelle = b.quelle === 'leitstand' ? el('span', { class: 'chip leitstand', text: 'Leitstand' })
-      : b.quelle === 'datei' ? el('span', { class: 'chip', text: 'Datei' }) : el('span', { class: 'klein', text: 'Standard' });
-    const zuruecksetzen = DARF && !gleich(e, b.basis) ? el('button', { class: 'knopf klein-k', type: 'button', title: `Standard: ${b.basis.schwere} / ${b.basis.empfehlung}` }, '↺') : null;
-    if (zuruecksetzen) zuruecksetzen.onclick = () => { BEFUND[b.code] = { ...b.basis }; befundeZeichnen(); leiste(); };
-    return el('tr', { class: gleich(e, b.wirksam) ? '' : 'geaendert' },
-      el('td', { class: 'code', text: b.code }), el('td', { text: b.titel }), el('td', { text: b.kriterium || '–' }),
-      el('td', {}, auswahl('schwere', SCHWEREN)), el('td', {}, auswahl('empfehlung', EMPFEHLUNGEN)),
-      el('td', {}, el('div', { class: 'zeile' }, quelle, zuruecksetzen)));
-  });
-  $('#befunde').replaceChildren(...(zeilen.length ? zeilen : [el('tr', {}, el('td', { colspan: 6, class: 'klein', text: 'Keine Treffer.' }))]));
+function befundKarte(r) {
+  const karte = el('section', { class: 'karte' }, el('div', { class: 'karte-kopf' }, el('h2', { text: r.titel }), el('p', { text: r.text })));
+  const suche = el('input', { type: 'search', placeholder: 'Code oder Titel suchen', 'aria-label': 'Befundregeln durchsuchen' });
+  suche.value = befundFilter.text;
+  const gruppe = el('div', { class: 'gruppe', role: 'group', 'aria-label': 'Nach Weg filtern' }, ...[['alle', 'Alle'], ['C', 'Weg C'], ['B', 'Weg B'], ['A', 'Weg A'], ['geaendert', 'Geändert']].map(([id, t]) => {
+    const b = el('button', { type: 'button', 'aria-pressed': String(befundFilter.weg === id), text: t });
+    b.onclick = () => { befundFilter.weg = id; zeichnen(); };
+    return b;
+  }));
+  const liste = el('div', {});
+  const fuellen = () => {
+    const q = befundFilter.text.toLowerCase();
+    const treffer = D.befunde.filter(b => (!q || (b.code + ' ' + b.titel).toLowerCase().includes(q))
+      && (befundFilter.weg === 'alle' || (befundFilter.weg === 'geaendert' ? !gleich(BEFUND[b.code], b.standard) : wegVon(b.code) === befundFilter.weg)));
+    liste.replaceChildren(...(treffer.length ? treffer.map(regelZeile) : [el('div', { class: 'leer', text: 'Keine Treffer.' })]));
+  };
+  suche.oninput = () => { befundFilter.text = suche.value; fuellen(); };
+  karte.append(el('div', { class: 'werkzeug' }, suche, gruppe), liste);
+  fuellen();
+  return karte;
 }
 
-function aenderungen() {
-  const felder = D.felder.filter(f => !gleich(ENTWURF[f.pfad], f.wirksam)).length;
-  const befunde = D.befunde.filter(b => !gleich(BEFUND[b.code], b.wirksam)).length;
-  return felder + befunde;
+function regelZeile(b) {
+  const e = BEFUND[b.code];
+  const auswahl = (feld, werte) => {
+    const s = el('select', { disabled: !DARF, 'aria-label': `${feld} ${b.code}` }, ...werte.map(v => el('option', { value: v, text: v })));
+    s.value = e[feld];
+    s.onchange = () => { BEFUND[b.code] = { ...BEFUND[b.code], [feld]: s.value }; zeichnen(); };
+    return s;
+  };
+  const marke = befundUngespeichert(b) ? el('span', { class: 'marke ungespeichert', text: 'nicht gespeichert' })
+    : b.quelle === 'leitstand' ? el('span', { class: 'marke leitstand', text: 'Leitstand' })
+    : b.quelle === 'datei' ? el('span', { class: 'marke env', text: 'Datei' }) : null;
+  const z = DARF && !gleich(e, b.basis) ? el('button', { type: 'button', class: 'ruecksetzen', title: `Zurücksetzen auf ${b.basis.schwere} / ${b.basis.empfehlung}`, 'aria-label': `${b.code} zurücksetzen`, text: '↺' }) : el('span');
+  if (z.tagName === 'BUTTON') z.onclick = () => { BEFUND[b.code] = { ...b.basis }; zeichnen(); };
+  return el('div', { class: 'regel' },
+    el('div', {}, el('div', {}, el('span', { class: 'regel-code', text: b.code }), el('span', { class: 'weg', title: 'Weg und Kriterium', text: `Weg ${wegVon(b.code)}${b.kriterium ? ' · ' + b.kriterium : ''}` }), ' ', marke),
+      el('div', { class: 'regel-titel', text: b.titel })),
+    auswahl('schwere', SCHWEREN), el('div', { class: 'empf' }, auswahl('empfehlung', EMPFEHLUNGEN)), z);
 }
+
+function aenderungen() { return D ? D.felder.filter(ungespeichert).length + D.befunde.filter(befundUngespeichert).length : 0; }
 
 function leiste() {
-  const n = D ? aenderungen() : 0;
+  const n = aenderungen();
   const leitstand = Object.keys(D?.stand.leitstand_abweichungen || {}).length;
   $('#leiste').hidden = !DARF || (!n && !leitstand);
   $('#leiste-text').textContent = n ? `${n} ${n === 1 ? 'Änderung' : 'Änderungen'} nicht gespeichert`
@@ -391,9 +528,9 @@ $('#verwerfen').onclick = () => {
   if (aenderungen()) { laden(); return; }
   if (confirm('Alle im Leitstand geänderten Grenzwerte auf die Werte der Datei zurücksetzen?')) speichern({});
 };
-$('#befund-filter').oninput = befundeZeichnen;
-$('#befund-nur').onchange = befundeZeichnen;
-addEventListener('beforeunload', e => { if (D && aenderungen()) { e.preventDefault(); e.returnValue = ''; } });
+addEventListener('beforeunload', e => { if (aenderungen()) { e.preventDefault(); e.returnValue = ''; } });
+const start = location.hash.slice(1);
+if (REITER.some(r => r.id === start)) AKTIV = start;
 laden();
 </script>
 </body>
