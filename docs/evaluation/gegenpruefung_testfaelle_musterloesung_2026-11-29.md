@@ -2,7 +2,6 @@
 
 Stand 29.11.2026 · Prüfung gegen die Falldaten (Voßkamp, Datenstand 30.09.2026), nur lesend · Status: **von Betül abgenommen (29.11.), Korrektur 29.11. abends siehe Abschnitt 1.5**, danach mit Emin und Nico besprechen (Call 29.11. bzw. vor V1 am 01.12.)
 
-> KI-Kennzeichnung: Abgleich, Skripte und Formulierung mit Claude Code (Anthropic, https://claude.com/claude-code). Alle Zahlen stammen aus den Falldaten und sind mit Fundstelle angegeben. Die Referenzlösung ist ein Prüfergebnis und keine Entscheidung. Erst nach Betüls Abnahme gilt sie als „geprüft“.
 
 ## Kurzfassung
 
@@ -15,7 +14,7 @@ Stand 29.11.2026 · Prüfung gegen die Falldaten (Voßkamp, Datenstand 30.09.202
    - Diese echten Fälle ersetzen die künstlichen K01, K06 und K08 oder ergänzen sie, ohne dass Daten verändert werden müssen.
    - Das entschärft Trosts Kritik an selbst gelabelten Testfällen (06.11.).
 4. **Lücke im Testpaket:** Vereinbarte Preiserhöhungen (Preisvereinbarung 2026 höher als der Bestellpreis) fehlen ganz. Das ist laut Brief der wichtigste Fehlalarm-Fall („korrekte Rechnungen nicht unnötig angehalten (z. B. vereinbarte Preiserhöhungen)“). 2026 gibt es dazu **56 bezahlte Rechnungen** in den Daten.
-5. **Frage an Emin:** Laut Code (Repo-Stand 15.11.) gehen 15 der 25 Rechnungen über den Agenten (7 mit Abweichung, 8 saubere über 10.000 €), der Leitstand zeigt aber nur 6 Agent-Läufe. Ist B7 (`AGENT_PRUEFUNG_AB_BRUTTO`) im Leitstand abgeschaltet?
+5. **Frage an Emin (erledigt 29.11.):** Nach Kriterienkatalog (B7) gehen 15 der 25 Rechnungen über den Agenten (7 mit Abweichung, 8 saubere über 10.000 €), der Leitstand zeigt aber nur 6 Agent-Läufe. Ist B7 (`AGENT_PRUEFUNG_AB_BRUTTO`) im Leitstand abgeschaltet?
 
 ---
 
@@ -82,14 +81,14 @@ Die Preis- und Mengenabweichungen (Weg-B-Fälle plus #3) betragen zusammen 4.203
   - 10 von 25 Rechnungen stehen auf „in Klärung“: #1–9 und #16. Alle 10 sind in der Referenz klären oder ablehnen.
   - Zwei weitere Problemfälle (#13 Betrug, #20 unbekannter Absender) stehen noch auf „in Prüfung“, sind also noch nicht bearbeitet.
   - Bei 4 Rechnungen bestätigt eine später gebuchte Korrektur genau den Betrag der Referenz: #1, #7, #8 (Differenz netto) und #4 (USt).
-- **Leitstand, bestätigte Einträge (geprüft: BA):** 90004697 freigeben, RE 26/0516 klären, 2026-672 ablehnen. Alle drei stimmen.
+- **Leitstand, bestätigte Einträge (geprüft: BA):** 90004697 freigeben, RE 26/0516 klären, 2026-672 ablehnen. Alle drei stimmen. *(Stand 29.11. mittags, überholt: RE 26/0516 ist seit der Korrektur am 29.11. abends „ablehnen“, siehe 1.5; Hinweis Trost 04.12.2026.)*
   - **Aber:** In der Vorlage steht für 90004697 die Skontofrist 05.10.2026.
   - Laut Beleg und Stamm (LZ02, 10 Tage ab Rechnungsdatum 28.09.) ist es der **08.10.2026**. Bitte prüfen (der 05.10. wäre die Freigabefrist von 3 Arbeitstagen ab Eingang 30.09.).
 - **Leitstand, Soll-Werte aus dem Vergleich #19 (C1):** 004970 ablehnen, 202600395 ablehnen, 90004690 ablehnen, 90004704 freigeben. Alle vier stimmen mit der Referenz.
 
 ### 1.4 Was daraus für die Evaluation folgt
 - **B7 ist mit diesen 25 Rechnungen testbar.** 8 Rechnungen über 10.000 € sind sauber. Der Agent darf dort nichts finden. Jede Meldung ist ein Fehlalarm, der die Hypothese B7 (Kriterienkatalog, Abschnitt 3) belastet. Beispiel: C1 schlägt bei 90004704 „klären“ vor.
-- **Zahl der Agent-Läufe prüfen:** Nach `lauf.weg_zuordnen` (Repo-Stand 15.11., `AGENT_PRUEFUNG_AB_BRUTTO = 10000`) gehen 15 Rechnungen in Weg B. Der Leitstand meldet bei Lauf #18 „19 von 25 ohne Agent“, also 6. Entweder ist B7 abgeschaltet, oder der Leitstand nutzt eine andere Fassung. Für V1 klären, sonst ist der Vergleich A1/B1 nicht aussagekräftig.
+- **Zahl der Agent-Läufe prüfen:** Nach Kriterienkatalog (B7: Agent zusätzlich bei allen Rechnungen über 10.000 €) gehen 15 Rechnungen in Weg B (7 mit Abweichung, 8 saubere über 10.000 €). Der Leitstand meldet bei Lauf #18 „19 von 25 ohne Agent“, also 6. **Ergebnis 29.11.:** Emin bestätigt, die 10.000-€-Regel war in den Läufen nicht umgesetzt; er hat sie ergänzt (Branch `cloud/agent-config-invoice-check-f38847`, `weg.py`). *Korrektur:* In der ersten Fassung stand, die Regel sei schon im Repo-Stand vom 15.11. enthalten. Das stimmte nicht: Ich hatte eine lokale, nie veröffentlichte Arbeitsfassung im Desktop-Klon gelesen. Am Befund ändert das nichts.
 - **Kein Datenleck im Prüfdienst:** Die Abfragen in `stammdaten.py` filtern auf Daten vor dem Eingangstag (`eingangsdatum < stichtag`). Die im Export schon gebuchten Korrekturen (90004676-K, 90004683K, AT-2026-00570K) sieht der Prüfdienst deshalb nicht. Eine Ausnahme ist `anzahl_gleicher_betraege` (ohne Zeitfilter), sie hat aber kaum Wirkung. Das ist ein gutes Argument für die Doku („Zeitbezug zum Stichtag“).
 - **Kein Fehlalarm nach Bankänderungs-Mail:** Am 11.09. kam eine falsche Bankänderungs-Mail für Schacht (Domain `schacht-motorenbau-ag`). Die echten Schacht-Rechnungen danach (#1, 8, 9, 21, 22) haben die IBAN aus dem Stamm. Laut Code wird daraus nur der Hinweis `BANKAENDERUNG_MAIL_HINWEIS` (info). Das ist ein guter Test dafür, dass die Regel nicht überreagiert.
 
@@ -249,5 +248,5 @@ Historische Quote „abgelehnt“ laut ArchivPlus-Index (eigene Auszählung):
 - `companies/a_vosskamp/erp/csv/` (lieferant, bestellung(_position), wareneingang(_position), eingangsrechnung(_position), ek_preis, mitarbeiter, zahlungsbedingung), Export-Stichtag 30.09.2026
 - `companies/a_vosskamp/archivplus/Eingangsrechnungen/ArchivPlus_Index_Eingangsrechnungen.csv` und Belege 2025/2026
 - `companies/a_vosskamp/mail/eml/rechnungseingang@vosskamp-pumpen.example/` (INBOX, Erledigt)
-- Prüfdienst im Repo-Klon (Stand `main` 984b3da, 15.11.2026): `fall08-stack/pruefdienst/app/regeln.py`, `pruefungen.py`, `lauf.py`, `stammdaten.py`, `config.py`. Nur gelesen.
+- Prüfdienst im Repo-Klon (Stand `main` 984b3da, 15.11.2026): `fall08-stack/pruefdienst/app/regeln.py`, `pruefungen.py`, `stammdaten.py`. Nur gelesen. (`lauf.py` und die B7-Konstante in `config.py` stammen aus einer lokalen, unveröffentlichten Arbeitsfassung, siehe Abschnitt 1.4.)
 - Leitstand-Befunde: `leitstand_befunde_2026-11-28.md`. Nicos Paket: `testpaket_nico_2026-11-28/`

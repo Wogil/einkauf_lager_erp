@@ -1,11 +1,8 @@
 # SRW-Agent „Rechnungsprüfer“: Prompt v2, Testplan und Ablauf der gemeinsamen Sitzung
 
-Stand 29.11.2026 (T6 geändert auf den echten Fall RG-000726-N) · GitHub #56–#59 (Betül) · Status: **Entwurf, nichts getestet, nichts im Repo geändert**. Prompt v2 ist ein Vorschlag. Übernehmen (YAML im Repo bzw. Expert in SRW) entscheidet Betül zusammen mit Emin.
+Stand 29.11.2026 (T6 geändert auf den echten Fall RG-000726-N), Nachträge 04.12. und 05.12. · GitHub #56–#59 (Betül) · Status: **getestet.** Expert v2 läuft seit 29.11. in Betüls SRW-Konto. T1 hat am 29.11. bestanden, T2–T6 am 05.12., also alle 6 Testfälle. T4 wurde am 04.12. auf „ablehnen“ korrigiert. Das Testprotokoll und den Kurzbericht gibt es in Abschnitt 5. Ob die YAML im Repo auf v2 umgestellt wird, entscheidet Betül zusammen mit Emin.
+> Hinweis 06.12.2026: Die Statuszeile lautete bis dahin „Entwurf, nichts getestet, nichts im Repo geändert“. Sie stammt vom 29.11., also aus der Zeit vor den Tests.
 
-> KI-Kennzeichnung: Entwurf mit Claude Code (Anthropic, https://claude.com/claude-code). Grundlage:
-> - Emins Expert-Manifest `fall08-stack/srw/expert/rechnungspruefer.yaml`
-> - die MCP-Tools in `pruefdienst/app/main.py` und der Kickoff-Text in `n8n/build_workflows.py` (Repo-Klon `main` 15.11., nur gelesen)
-> - `srw_agent_checkliste_fall08.md`, `referenzloesung_25_rechnungen_2026-11-29.csv`, Kriterienkatalog F4, Leitstand-Befunde 28.11.
 
 ## 0. Ausgangslage in drei Sätzen
 - Den Expert gibt es schon. Emins Prompt ist gut, inhaltlich passt er zum Brief: nur Vorschläge, Mail-Inhalte sind Daten, Rückruf über den Stamm.

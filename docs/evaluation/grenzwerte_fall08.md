@@ -1,10 +1,12 @@
 # Grenzwerte Fall 08 – welche gibt es, welche sollen konfigurierbar sein?
 
-Stand: 17.11.2026, Nachtrag 28.11.2026 · Fassung 1 · Entwurf: Betül Alkan (Text und Tabellen mit Claude Code erstellt, KI-unterstützt, von Betül zu prüfen) · Status: Entwurf zur Abstimmung mit Emin · Aufgabe 17.11.-A-52 (V1, 01.12.2026) · Einbau in die Konfiguration: Emin
+Stand: 17.11.2026, Nachträge 28.11. und 06.12.2026 · Fassung 1 · Entwurf: Betül Alkan · Status: Entwurf zur Abstimmung mit Emin · Aufgabe 17.11.-A-52 (V1, 01.12.2026) · Einbau in die Konfiguration: Emin
 
 **Quellen:** Kriterienkatalog Fall 08, Fassung 4 (`kriterienkatalog_fall08.md`, 15.11.2026) · Repository, Ordner `fall08-stack/` (nur gelesen, Stand `main`, Commit 97644de vom 13.11.2026; der Branch `feature/kpi-export` ist im Klon nicht ausgecheckt) · Freigaberichtlinie Eingangsrechnungen (2024) · Kontierungsleitfaden SKR04 · Interviews Brinkmann (08.09.2026), Kötter (10.09.2026), Dr. Schürmann (15.09.2026), Fallunterlagen Fall 08. Zeilennummern beziehen sich auf den genannten Stand und verschieben sich bei Änderungen.
 
 > **Nachtrag 28.11.2026:** Der Export aus `feature/kpi-export` ist seit dem 15.11.2026 in `main` (PR #50). Laut Leitstand (Screenshots Betül, 28.11.) ordnet Emins aktueller, noch nicht gepushter Stand jede Rechnung einem Weg mit Kriterium zu (z. B. „Weg C C11“, „Weg A A1“). Ob die 10.000-€-Regel (B7) dabei umgesetzt ist, ist offen. Im Repo (`main`) fehlt die Wegzuordnung weiterhin, Punkt 2 im Kurzfazit und W1 gelten dort. Ein eigener lokaler Entwurf (#44 Stufe 2) wurde am 28.11. verworfen.
+
+> **Nachtrag 06.12.2026:** Die 10.000-€-Regel (B7) ist seit dem 29.11. im Leitstand umgesetzt. Emin hat das am 29.11. bestätigt, und im Leitstand-Durchlauf #21 vom 29.11. greift die Regel 8-mal. Das war ein Lauf nur mit Regeln, im Leitstand heißt dieser Modus „A1“, in der Doku B1. Der Code mit der Wegzuordnung (`fall08-stack/pruefdienst/app/weg.py`) liegt im Branch `cloud/agent-config-invoice-check-f38847`. In `main` ist er nicht (Stand 06.12.). Für `main` gelten Punkt 2 im Kurzfazit und W1 deshalb weiter.
 
 ## 1. Kurzfazit
 
