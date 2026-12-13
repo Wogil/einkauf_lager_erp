@@ -1,0 +1,594 @@
+diff -ruN a/fall08-stack/pruefdienst/app/dokument.py b/fall08-stack/pruefdienst/app/dokument.py
+--- a/fall08-stack/pruefdienst/app/dokument.py	2026-12-13 11:22:36.742624300 +0100
++++ b/fall08-stack/pruefdienst/app/dokument.py	2026-12-13 11:22:37.237442900 +0100
+@@ -14,7 +14,7 @@
+ from datetime import date, datetime
+ from pathlib import Path
+ 
+-from . import config
++from . import config, zweitlesung
+ 
+ GELD = r"-?\d{1,3}(?:\.\d{3})*,\d{2}"
+ DATUM = r"\d{2}\.\d{2}\.\d{4}"
+@@ -317,14 +317,14 @@
+     return out.replace("u0026", "&"), int(m.group(1)) if m else 1
+ 
+ 
+-def pdf_ocr(inhalt: bytes) -> str:
++def pdf_ocr(inhalt: bytes, dpi: int | None = None, psm: int = 6) -> str:
+     with tempfile.TemporaryDirectory() as d:
+         p = Path(d) / "in.pdf"
+         p.write_bytes(inhalt)
+-        subprocess.run(["pdftoppm", "-r", str(config.OCR_DPI), "-png", str(p), str(Path(d) / "seite")], check=True, timeout=120)
++        subprocess.run(["pdftoppm", "-r", str(dpi or config.OCR_DPI), "-png", str(p), str(Path(d) / "seite")], check=True, timeout=120)
+         texte = []
+         for bild in sorted(Path(d).glob("seite*.png")):
+-            r = subprocess.run(["tesseract", str(bild), "-", "-l", "deu", "--psm", "6"], capture_output=True, text=True, timeout=120)
++            r = subprocess.run(["tesseract", str(bild), "-", "-l", "deu", "--psm", str(psm)], capture_output=True, text=True, timeout=120)
+             texte.append(r.stdout)
+     return "\n".join(texte)
+ 
+@@ -449,6 +449,8 @@
+     in_tabelle = False
+     letzte = None
+     zeilen = _umbrueche_zusammenfuehren(zeilen)
++    if fmt == "pdf-scan":
++        zeilen = _scan_zeilen(zeilen)
+     for z in zeilen:
+         if re.search(r"\bBezeichnung\b", z) and re.search(r"Meng|Anz", z):
+             in_tabelle = True
+@@ -500,6 +502,25 @@
+     return x
+ 
+ 
++_POS_SCAN = re.compile(r"^(?:\W*[A-Za-z\d]?\W+)??\W*(\d{1,3}|I)[A-Za-z]?\W+(\S.*?)\W+(\d+(?:,\d+)?)[\W_]+([A-Za-zÄÖÜäöü.]{2,8})[\W_]+(" + GELD + r")[\W_]+(" + GELD + r")(?:\W+\w{1,2})?\W*$")
++
++
++def _scan_zeilen(zeilen: list[str]) -> list[str]:
++    """Scan: Flecken um Positionszeilen entfernen ('> 4A … 1.531,14 ,') und einen nicht erkannten Tabellenkopf ersetzen
++    (dunkle Kopfzeile fehlt in der Texterkennung oft ganz). Nur Zeilen, deren Rechnung Menge × Preis = Betrag aufgeht."""
++    out, kopf = [], any(re.search(r"\bBezeichnung\b", z) and re.search(r"Meng|Anz", z) for z in zeilen)
++    for z in zeilen:
++        m = _POS_SCAN.match(z)
++        if m and abs(round((zahl(m.group(3)) or 0) * (geld(m.group(5)) or 0), 2) - (geld(m.group(6)) or 0)) <= 0.05:
++            if not kopf:
++                out.append("Pos. Bezeichnung Menge Preis Betrag")
++                kopf = True
++            mitte = re.sub(r"\s+(\d{7})$", r"  \1", m.group(2).strip())
++            z = f"{'1' if m.group(1) == 'I' else m.group(1)}  {mitte}  {m.group(3)} {m.group(4)}  {m.group(5)}  {m.group(6)}"
++        out.append(z)
++    return out
++
++
+ def _umbrueche_zusammenfuehren(zeilen: list[str]) -> list[str]:
+     """Manche Lieferanten brechen Beträge in schmalen Spalten um ('22.359,6' + Folgezeile '…   8'),
+     teils Preis UND Betrag. Die abgeschnittenen Ziffern werden zurückgehängt und aus der Folgezeile entfernt."""
+@@ -545,7 +566,11 @@
+         if len(re.sub(r"\s", "", text)) < 80:
+             fmt = "pdf-scan"
+             text = pdf_ocr(inhalt)
+-        extrakte = [lese_pdf_text(text, fmt)]
++            text2 = pdf_ocr(inhalt, dpi=350, psm=4)  # zweite, unabhängige Lesung (andere Auflösung, anderer Seitenaufbau)
++            extrakte = [zweitlesung.zusammenfuehren(lese_pdf_text(text, fmt), text, lese_pdf_text(text2, fmt), text2)]
++            text = text + "\n\n--- Zweitlesung ---\n" + text2
++        else:
++            extrakte = [lese_pdf_text(text, fmt)]
+         for xname, xinhalt in pdf_eingebettete_xml(inhalt):
+             try:
+                 e = lese_xml(xinhalt)
+diff -ruN a/fall08-stack/pruefdienst/app/main.py b/fall08-stack/pruefdienst/app/main.py
+--- a/fall08-stack/pruefdienst/app/main.py	2026-12-13 11:22:36.847796000 +0100
++++ b/fall08-stack/pruefdienst/app/main.py	2026-12-13 11:22:37.317497800 +0100
+@@ -72,9 +72,10 @@
+ def pruefe_rechnung(rechnung_id: str, korrekturen: dict | None = None) -> dict:
+     """Führt alle festen Prüfregeln aus (Lieferant/IBAN/Register/Domain, Pflichtangaben, Rechnerisch, Dubletten,
+     Bestellung/Preis/Menge/Zuschläge, Kontierung, Freigabestufe, Skonto) und liefert Befunde + Regelvorschlag.
+-    Mit `korrekturen` kannst du falsch gelesene Felder berichtigen (z. B. nach Ansicht eines Scans), etwa
+-    {"rechnungsnr": "...", "brutto": 123.45, "lieferant": {"iban": "DE..."}}. Korrekturen werden protokolliert."""
+-    return _j(vg.pruefe_rechnung(rechnung_id, korrekturen, akteur="agent"))
++    Mit `korrekturen` kannst du falsch gelesene Felder eines Scans berichtigen, etwa {"rechnungsnr": "...", "brutto": 123.45}.
++    Übernommen wird nur, was so auf dem Beleg steht. Bankverbindung und Absender sind nie korrigierbar, ebenso Rechnungen
++    mit kritischen Befunden. Verworfene Felder stehen in `korrekturen_verworfen` und `korrekturen_nicht_belegt`."""
++    return _j(vg.pruefe_rechnung_agent(rechnung_id, korrekturen))
+ 
+ 
+ @mcp.tool()
+diff -ruN a/fall08-stack/pruefdienst/app/mehrstufig.py b/fall08-stack/pruefdienst/app/mehrstufig.py
+--- a/fall08-stack/pruefdienst/app/mehrstufig.py	2026-12-13 11:22:36.874732800 +0100
++++ b/fall08-stack/pruefdienst/app/mehrstufig.py	2026-12-13 11:22:37.337142100 +0100
+@@ -6,7 +6,7 @@
+ 
+ from __future__ import annotations
+ 
+-from . import agent, config, weg
++from . import agent, config, weg, zweitlesung
+ from . import vorgang as vg
+ 
+ 
+@@ -29,7 +29,18 @@
+         return vg.speichere_vorschlag(rechnung_id, rv["entscheidung"], _regel_begruendungen(rv), None, "regeln",
+                                       modus="mehrstufig", weg_info=w)
+ 
+-    # ---------------------------------------------------------------- Weg B: Agent prüft vertieft
++    # ---------------------------------------------------------------- Weg B, Stufe 1: Nachprüfung ohne KI
++    if set(w["kriterien"]) & {"B1", "B4"}:
++        e1 = vg.pruefe_rechnung(rechnung_id, nachpruefung=True)
++        w1 = weg.weg_bestimmen(e1["befunde"], _brutto(rechnung_id))
++        vg.protokoll(rechnung_id, "nachpruefung", "pruefdienst", {"vorher": w, "nachher": w1})
++        if w1["weg"] != "B":  # geklärt (A) oder bestätigter Ausschlussgrund (C): kein Agent nötig
++            rv = e1["regelvorschlag"]
++            return vg.speichere_vorschlag(rechnung_id, rv["entscheidung"], _regel_begruendungen(rv), None, "regeln",
++                                          modus="mehrstufig", weg_info={**w, "nachpruefung": w1})
++        e, w, rv = e1, w1, e1["regelvorschlag"]  # Agent bekommt nur noch, was offen ist
++
++    # ---------------------------------------------------------------- Weg B, Stufe 2: Agent prüft vertieft
+     try:
+         a = agent.pruefe_vertieft(rechnung_id, e["befunde"], nur_betrag=w["kriterien"] == ["B7"])
+         lauf, fehler = a["lauf"], None
+@@ -41,7 +52,12 @@
+                                                  "korrekturen_verworfen": a and a["korrekturen_verworfen"], "lauf": lauf})
+ 
+     # B1 prüft erneut (mit den zulässigen Korrekturen des Agenten). Bei Agent-Fehler bleibt es beim ersten Ergebnis.
+-    e2 = vg.pruefe_rechnung(rechnung_id, a["korrekturen"] or None, akteur="agent") if a else e
++    # Korrekturen zählen nur, wenn der Wert so auf dem Beleg steht (zweitlesung.korrekturen_belegen).
++    if a and a["korrekturen"]:
++        r, _ = vg.lade_rechnung(rechnung_id)
++        a["korrekturen"], unbelegt = zweitlesung.korrekturen_belegen(a["korrekturen"], vg.belegtext(r))
++        a["korrekturen_verworfen"] = a["korrekturen_verworfen"] + [f"{f} (nicht belegt)" for f in unbelegt]
++    e2 = vg.pruefe_rechnung(rechnung_id, a["korrekturen"] or None, akteur="agent", nachpruefung=True) if a else e
+     w2 = weg.weg_nach_agent(w, e2["befunde"], a["ergebnis"] if a else None)
+     entscheidung = weg.entscheidung_nach_agent(rv["entscheidung"], e2["regelvorschlag"]["entscheidung"], w2)
+ 
+diff -ruN a/fall08-stack/pruefdienst/app/pruefungen.py b/fall08-stack/pruefdienst/app/pruefungen.py
+--- a/fall08-stack/pruefdienst/app/pruefungen.py	2026-12-13 11:22:36.943903200 +0100
++++ b/fall08-stack/pruefdienst/app/pruefungen.py	2026-12-13 11:22:37.352104200 +0100
+@@ -36,8 +36,10 @@
+ 
+ # --------------------------------------------------------------------------- Hauptfunktion
+ 
+-def pruefe(extrakt: dict, vorgang: dict, pdf_extrakt: dict | None = None) -> dict:
+-    """extrakt: führender Extrakt (XML, sonst PDF). pdf_extrakt: PDF-Teil einer ZUGFeRD-Rechnung."""
++def pruefe(extrakt: dict, vorgang: dict, pdf_extrakt: dict | None = None, *, nachpruefung: bool = False) -> dict:
++    """extrakt: führender Extrakt (XML, sonst PDF). pdf_extrakt: PDF-Teil einer ZUGFeRD-Rechnung.
++    nachpruefung: zweite Stufe in Weg B vor dem Agenten. Belegte Scans verlieren den Befund LESBARKEIT_UNSICHER,
++    eine mögliche Dublette wird am Inhalt der früheren Rechnung bestätigt. Alle anderen Regeln laufen unverändert."""
+     befunde: list[dict] = []
+     stichtag: date = vorgang["eingang"].date() if isinstance(vorgang["eingang"], datetime) else vorgang["eingang"]
+     beleg = f"Rechnung {extrakt.get('rechnungsnr') or '?'}"
+@@ -111,7 +113,12 @@
+             bank = sd.banken().get(blz)
+             bic = L.get("bic")
+             if bank and bic and bic != bank["bic"]:
+-                befunde.append(_befund("BANK_BLZ_WIDERSPRUCH", f"BLZ {blz} gehört zu {bank['bank']} ({bank['bic']}), Rechnung nennt BIC {bic}.", beleg))
++                if extrakt.get("qualitaet") == "ocr" and lief and iban == lief.get("iban") and sd.iban_gueltig(iban):
++                    # Im Scan ist der BIC oft falsch gelesen (8→B, S→5). Die IBAN ist gültig und stimmt mit dem Stamm überein:
++                    # Das Geld ginge an das richtige Konto, der Widerspruch ist ein Lesefehler und kein Betrugszeichen.
++                    befunde.append(_befund("BIC_LESEFEHLER", f"BIC im Scan als {bic} gelesen, zur BLZ {blz} gehört {bank['bic']}. Die IBAN ist gültig und entspricht dem Stamm.", beleg))
++                else:
++                    befunde.append(_befund("BANK_BLZ_WIDERSPRUCH", f"BLZ {blz} gehört zu {bank['bank']} ({bank['bic']}), Rechnung nennt BIC {bic}.", beleg))
+ 
+     # Absender-Domain der Mail. Interne Weiterleitung (eigene Domain, z. B. Scan der Poststelle): Absender ist nicht der
+     # Lieferant, ein Vergleich mit dessen Domain sagt nichts – Reply-To und Bankänderungs-Mails werden weiter geprüft.
+@@ -159,7 +166,9 @@
+ 
+     # ---------------------------------------------------------------- Formal
+     emp = (extrakt.get("empfaenger") or {}).get("name") or ""
+-    if any(f.lower() in emp.lower() for f in config.FALSCHE_EMPFAENGER):
++    richtig = re.sub(r"\W", "", config.EIGENE_FIRMA.lower()) in re.sub(r"\W", "", emp.lower())
++    ocr = extrakt.get("qualitaet") == "ocr"  # im Scan oft vom Eingangsstempel verdeckt: dort nur „nicht belegt“, kein Ablehnungsgrund
++    if (emp and not richtig and not ocr) or any(f.lower() in emp.lower() for f in config.FALSCHE_EMPFAENGER):
+         befunde.append(_befund("FALSCHER_EMPFAENGER",
+                                f"Rechnung ist an „{emp}“ adressiert, richtig wäre „{config.EIGENE_FIRMA}“. Zur Korrektur zurückgeben.",
+                                beleg, "Prüfliste Punkt 1, Freigaberichtlinie 3."))
+@@ -178,10 +187,20 @@
+         befunde.append(_befund("PFLICHTANGABE_FEHLT", "Es fehlt: " + ", ".join(fehlend) + ". Korrigierte Rechnung anfordern.",
+                                beleg, "§ 14 Abs. 4 UStG, Prüfliste Punkt 2"))
+     if extrakt.get("qualitaet") == "ocr":
+-        befunde.append(_befund("LESBARKEIT_UNSICHER", "Papierrechnung/Scan: Werte wurden per Texterkennung gelesen und sollten am Bild bestätigt werden.", beleg))
++        offen = (extrakt.get("lesung") or {}).get("offen")
++        if offen is not None and not richtig:
++            offen = offen + ["empfaenger"]
++        if nachpruefung and offen == []:
++            befunde.append(_befund("LESBARKEIT_BESTAETIGT", "Scan: alle Pflichtfelder sind durch zwei Lesungen oder Rechenproben belegt.", beleg,
++                                   belegt=extrakt["lesung"]["belegt"]))
++        else:
++            befunde.append(_befund("LESBARKEIT_UNSICHER", "Papierrechnung/Scan: Werte wurden per Texterkennung gelesen und sollten am Bild bestätigt werden."
++                                   + (f" Nicht belegt: {', '.join(LESUNG_TEXT[f] for f in offen)}." if offen else ""), beleg, offen=offen))
+ 
+     # Rechnerisch
+     netto, ust, brutto = extrakt.get("netto"), extrakt.get("ust"), extrakt.get("brutto")
++    if netto and ust and lief and (lief.get("land") or "DE") == "DE" and round(abs(ust / netto) * 100) != REGELSTEUERSATZ:
++        befunde.append(_befund("STEUERSATZ_PRUEFEN", f"USt-Satz {abs(ust / netto) * 100:.0f} % statt {REGELSTEUERSATZ} %. Bei diesem Lieferanten bitte prüfen, ob der Satz stimmt.", beleg))
+     pos = extrakt.get("positionen") or []
+     rechen = []
+     if pos and netto is not None:
+@@ -259,6 +278,11 @@
+         gleich = sd.gleicher_betrag(zuordnung["lieferanten_nr"], brutto, rnr, stichtag)
+         if gleich and sd.anzahl_gleicher_betraege(zuordnung["lieferanten_nr"], brutto) < config.DUBLETTE_WIEDERKEHREND_AB_ANZAHL:
+             g = gleich[0]
++            if nachpruefung and _gleicher_inhalt(extrakt, g, stichtag):
++                befunde.append(_befund("DUBLETTE",
++                                       f"Rechnung {rnr} ist inhaltsgleich mit {g['rechnungsnr_lieferant']} ({g['er_nr']}, Status: {g['status']}): gleicher Lieferant, "
++                                       f"gleiche Bestellung {g['bestell_nr']}, gleiche Mengen, {_eur(float(g['brutto']))}; die Bestellung ist schon vollständig berechnet. Nicht erneut zahlen.",
++                                       beleg, f"WAVE {g['er_nr']}", brutto))
+             befunde.append(_befund("MOEGLICHE_DUBLETTE",
+                                    f"Am {g['eingangsdatum']:%d.%m.%Y} wurde bereits {_eur(float(g['brutto']))} mit Rechnung {g['rechnungsnr_lieferant']} berechnet ({g['er_nr']}).",
+                                    beleg, f"WAVE {g['er_nr']}", brutto))
+@@ -304,6 +328,8 @@
+             frei.remove(bp)
+             bpos = str(bp["pos"])
+             pv = sd.vereinbarter_preis(bp["artikel_nr"], lief_nr, leistung)
++            if not sd.preis_gilt_fuer_bestellung(pv, lief_nr, best.get("bestelldatum")):
++                pv = None  # neuer Listenpreis ohne Preisvereinbarung: Es gilt der Bestellpreis
+             bestellpreis = float(bp["preis"])
+             pv_preis = float(pv["preis"]) if pv else None
+             preis = p.get("einzelpreis")
+@@ -375,6 +401,29 @@
+     }
+ 
+ 
++REGELSTEUERSATZ = 19  # alle bisher in WAVE gebuchten Rechnungen; gehört in konfiguration/vosskamp.toml
++
++LESUNG_TEXT = {"rechnungsnr": "Rechnungsnummer", "datum": "Rechnungsdatum", "iban": "IBAN", "betraege": "Beträge",
++               "positionen": "Positionen", "bestellnr": "Bestellnummer", "steuernr": "USt-IdNr. oder Steuernummer",
++               "empfaenger": "Empfänger"}
++
++
++def _gleicher_inhalt(extrakt: dict, frueher: dict, stichtag: date) -> bool:
++    """Dublette am Inhalt: gleiche Bestellung, dieselben Mengen wie in der früheren Rechnung und nichts mehr offen.
++    Lieferant und Bruttobetrag sind schon gleich (gleicher_betrag). Gleiche Mengen allein reichen nicht: Zwei gleich große
++    Teillieferungen sehen genauso aus. Deshalb müssen die Positionen schon vollständig berechnet sein."""
++    if not frueher.get("bestell_nr") or extrakt.get("bestellnr") != frueher["bestell_nr"] or extrakt.get("typ") != "rechnung":
++        return False
++    alt = sd.rechnung_positionen(frueher["er_nr"])
++    neu = sorted(float(p["menge"] or 0) for p in extrakt.get("positionen") or [])
++    if not neu or neu != sorted(float(p["menge"] or 0) for p in alt) or any(not p["bestell_pos"] for p in alt):
++        return False
++    best = sd.bestellung(frueher["bestell_nr"])
++    bestellt = {str(p["pos"]): float(p["menge"] or 0) for p in best["positionen"]} if best else {}
++    berechnet = sd.bereits_berechnet(frueher["bestell_nr"], stichtag, extrakt.get("rechnungsnr") or "")
++    return all(str(p["bestell_pos"]) in bestellt and berechnet.get(str(p["bestell_pos"]), 0.0) >= bestellt[str(p["bestell_pos"])] - 1e-6 for p in alt)
++
++
+ def _passende_bestellposition(p: dict, frei: list[dict]) -> dict | None:
+     if p.get("bestell_pos"):
+         for bp in frei:
+diff -ruN a/fall08-stack/pruefdienst/app/regeln.py b/fall08-stack/pruefdienst/app/regeln.py
+--- a/fall08-stack/pruefdienst/app/regeln.py	2026-12-13 11:22:36.967590700 +0100
++++ b/fall08-stack/pruefdienst/app/regeln.py	2026-12-13 11:22:37.372184900 +0100
+@@ -33,6 +33,7 @@
+     "FALSCHER_EMPFAENGER":            ("kritisch", "ablehnen", "Rechnung an falsche Gesellschaft adressiert (§ 14 UStG)"),
+     "PFLICHTANGABE_FEHLT":            ("kritisch", "ablehnen", "Pflichtangabe nach § 14 UStG fehlt"),
+     "RECHNERISCH_FALSCH":             ("kritisch", "ablehnen", "Rechnung rechnerisch falsch"),
++    "STEUERSATZ_PRUEFEN":             ("warnung",  "klaeren",  "USt-Satz weicht vom Regelsteuersatz ab"),
+     "REVERSE_CHARGE_HINWEIS_FEHLT":   ("warnung",  "klaeren",  "Auslandslieferant ohne Hinweis auf Steuerschuldnerschaft"),
+ 
+     # Dubletten
+@@ -54,6 +55,8 @@
+     "LESBARKEIT_UNSICHER":            ("warnung",  "klaeren",  "Dokument nur per Texterkennung gelesen, Werte unsicher"),
+ 
+     # Hinweise (keine Beanstandung)
++    "LESBARKEIT_BESTAETIGT":          ("info", "freigeben", "Scan: alle Pflichtfelder durch zweite Lesung und Rechenproben belegt"),
++    "BIC_LESEFEHLER":                 ("info", "freigeben", "BIC im Scan falsch gelesen, IBAN gültig und wie im Lieferantenstamm"),
+     "PREISVEREINBARUNG_ANGEWENDET":   ("info", "freigeben", "Preis entspricht der Preisvereinbarung 2026 (höher als Bestellpreis)"),
+     "PREIS_UNTER_REFERENZ":           ("info", "freigeben", "Preis unter Bestellung/Preisvereinbarung"),
+     "WIEDERKEHRENDE_LEISTUNG":        ("info", "freigeben", "Wiederkehrende Leistung ohne Bestellung (üblich bei diesem Lieferanten)"),
+diff -ruN a/fall08-stack/pruefdienst/app/stammdaten.py b/fall08-stack/pruefdienst/app/stammdaten.py
+--- a/fall08-stack/pruefdienst/app/stammdaten.py	2026-12-13 11:22:36.994755000 +0100
++++ b/fall08-stack/pruefdienst/app/stammdaten.py	2026-12-13 11:22:37.387751500 +0100
+@@ -208,6 +208,21 @@
+     return out
+ 
+ 
++# Unterschriebene Preisvereinbarungen 2026 (S:/Einkauf/Preisvereinbarungen/2026, 10 Lieferanten): Preise gelten „für alle
++# Lieferungen ab 01.01.2026, auch aus Bestellungen, die vor dem 01.01.2026 erteilt wurden“. Gehört in konfiguration/vosskamp.toml.
++PREISVEREINBARUNG_AB = date(2026, 1, 1)
++PREISVEREINBARUNG_LIEFERANTEN = {"70547", "70337", "70516", "70567", "70248", "70219", "70905", "70254", "70913", "70495"}
++
++
++def preis_gilt_fuer_bestellung(pv: dict | None, lieferanten_nr: str, bestelldatum: date | None) -> bool:
++    """Ein neuer Preis aus der Preisliste (wave.ek_preis) gilt für eine ältere Bestellung nur mit Preisvereinbarung."""
++    if not pv:
++        return False
++    if bestelldatum is None or pv["gueltig_ab"] <= bestelldatum:
++        return True
++    return pv["gueltig_ab"] >= PREISVEREINBARUNG_AB and lieferanten_nr in PREISVEREINBARUNG_LIEFERANTEN
++
++
+ def vereinbarter_preis(artikel_nr: str | None, lieferanten_nr: str, stichtag: date) -> dict | None:
+     if not artikel_nr:
+         return None
+@@ -243,12 +258,16 @@
+ def gleicher_betrag(lieferanten_nr: str, brutto: float, rnr: str, stichtag: date, tage: int | None = None) -> list[dict]:
+     tage = config.DUBLETTE_GLEICHER_BETRAG_TAGE if tage is None else tage
+     rows = db.alle(
+-        "SELECT er_nr, rechnungsnr_lieferant, eingangsdatum, brutto, status FROM wave.eingangsrechnung "
++        "SELECT er_nr, rechnungsnr_lieferant, eingangsdatum, brutto, status, bestell_nr FROM wave.eingangsrechnung "
+         "WHERE lieferanten_nr=%s AND brutto=%s AND eingangsdatum < %s AND eingangsdatum >= %s::date - %s",
+         (lieferanten_nr, round(brutto, 2), stichtag, stichtag, tage))
+     return [r for r in rows if norm_rnr(r["rechnungsnr_lieferant"]) != norm_rnr(rnr)]
+ 
+ 
++def rechnung_positionen(er_nr: str) -> list[dict]:
++    return db.alle("SELECT bestell_pos, artikel_nr, menge FROM wave.eingangsrechnung_position WHERE er_nr=%s", (er_nr,))
++
++
+ def anzahl_gleicher_betraege(lieferanten_nr: str, brutto: float) -> int:
+     r = db.eins("SELECT count(*) AS n FROM wave.eingangsrechnung WHERE lieferanten_nr=%s AND brutto=%s", (lieferanten_nr, round(brutto, 2)))
+     return int(r["n"]) if r else 0
+diff -ruN a/fall08-stack/pruefdienst/app/vorgang.py b/fall08-stack/pruefdienst/app/vorgang.py
+--- a/fall08-stack/pruefdienst/app/vorgang.py	2026-12-13 11:22:37.053278700 +0100
++++ b/fall08-stack/pruefdienst/app/vorgang.py	2026-12-13 11:22:37.444498100 +0100
+@@ -8,7 +8,7 @@
+ from datetime import datetime, timezone
+ from pathlib import Path
+ 
+-from . import config, db, dokument, eml, pruefungen, regeln, weg
++from . import config, db, dokument, eml, pruefungen, regeln, weg, zweitlesung
+ from . import stammdaten as sd
+ 
+ 
+@@ -137,14 +137,41 @@
+     return r, v
+ 
+ 
+-def pruefe_rechnung(rechnung_id: str, korrekturen: dict | None = None, akteur: str = "pruefdienst") -> dict:
++def belegtext(rechnung: dict) -> str:
++    """Gelesener Text aller Dokumente dieser Rechnung (bei Scans beide Lesungen)."""
++    ids = [d for d in rechnung["dokument_ids"]]
++    return "\n".join(d["text"] or "" for d in db.alle("SELECT text FROM app.dokument WHERE id = ANY(%s)", (ids,)))
++
++
++def pruefe_rechnung_agent(rechnung_id: str, korrekturen: dict | None = None) -> dict:
++    """Regelprüfung für einen Agenten außerhalb des Prüfdienstes (SRW über MCP). Korrekturen durchlaufen dieselben
++    Leitplanken wie beim eingebauten Agenten: nur erlaubte Felder je Kriterium, nie Bankverbindung oder Absender,
++    nie bei kritischen Befunden (Weg C), und nur Werte, die so auf dem Beleg stehen."""
++    from . import agent
++    erste = pruefe_rechnung(rechnung_id, akteur="agent")
++    r, _ = lade_rechnung(rechnung_id)
++    w = weg.weg_bestimmen(erste["befunde"], r["extrakt"].get("brutto"))
++    if w["weg"] == "B" and set(w["kriterien"]) & {"B1", "B4"}:  # wie im mehrstufigen Ablauf: erst feste Nachprüfung, dann Agent
++        erste = pruefe_rechnung(rechnung_id, akteur="agent", nachpruefung=True)
++        w = weg.weg_bestimmen(erste["befunde"], r["extrakt"].get("brutto"))
++    if not korrekturen:
++        return erste
++    ok, verworfen = agent._korrekturen_filtern(korrekturen, w["kriterien"] if w["weg"] == "B" else [])
++    ok, unbelegt = zweitlesung.korrekturen_belegen(ok, belegtext(r))
++    if verworfen or unbelegt:
++        protokoll(rechnung_id, "korrektur_verworfen", "pruefdienst", {"nicht_erlaubt": verworfen, "nicht_belegt": unbelegt, "weg": w["weg"], "kriterien": w["kriterien"]})
++    erg = pruefe_rechnung(rechnung_id, ok, akteur="agent", nachpruefung=True) if ok else erste
++    return {**erg, "korrekturen_verworfen": verworfen, "korrekturen_nicht_belegt": unbelegt}
++
++
++def pruefe_rechnung(rechnung_id: str, korrekturen: dict | None = None, akteur: str = "pruefdienst", nachpruefung: bool = False) -> dict:
+     r, v = lade_rechnung(rechnung_id)
+     extrakt = r["extrakt"]
+     if korrekturen:
+         extrakt = _wende_korrekturen_an(extrakt, korrekturen)
+         db.ausfuehren("UPDATE app.rechnung SET korrekturen=%s WHERE id=%s", (db.json(korrekturen), rechnung_id))
+         protokoll(rechnung_id, "extrakt_korrigiert", akteur, korrekturen)
+-    ergebnis = pruefungen.pruefe(extrakt, v, extrakt.get("pdf_partner"))
++    ergebnis = pruefungen.pruefe(extrakt, v, extrakt.get("pdf_partner"), nachpruefung=nachpruefung)
+     db.ausfuehren("UPDATE app.rechnung SET pruefung=%s WHERE id=%s", (db.json(ergebnis), rechnung_id))
+     protokoll(rechnung_id, "regelpruefung", akteur, {"regelversion": ergebnis["regelversion"],
+                                                      "befunde": [b["code"] for b in ergebnis["befunde"]],
+@@ -162,6 +189,10 @@
+         elif k in x:
+             x[k] = wert
+     x["rnr_norm"] = sd.norm_rnr(x.get("rechnungsnr"))
++    if x.get("lesung"):  # belegte Korrektur: das Feld gilt danach als belegt
++        betroffen = {"betraege" if k in ("netto", "ust", "ust_satz", "brutto") else k for k in korrekturen}
++        x["lesung"] = {"belegt": {**x["lesung"]["belegt"], **{f: "vom Agenten am Beleg gelesen" for f in betroffen if f in x["lesung"]["offen"]}},
++                       "offen": [f for f in x["lesung"]["offen"] if f not in betroffen]}
+     return x
+ 
+ 
+diff -ruN a/fall08-stack/pruefdienst/app/weg.py b/fall08-stack/pruefdienst/app/weg.py
+--- a/fall08-stack/pruefdienst/app/weg.py	2026-12-13 11:22:37.084046600 +0100
++++ b/fall08-stack/pruefdienst/app/weg.py	2026-12-13 11:22:37.465012900 +0100
+@@ -36,7 +36,7 @@
+     "PREIS_ABWEICHUNG": "B3", "MENGE_UEBER_WARENEINGANG": "B3", "WARENEINGANG_FEHLT": "B3",
+     "MOEGLICHE_DUBLETTE": "B4", "GUTSCHRIFT_OHNE_BEZUG": "B4",
+     "LIEFERANT_NEU": "B5", "REGISTERANGABE_FEHLT": "B5", "REGISTER_ABWEICHUNG": "B5",
+-    "REVERSE_CHARGE_HINWEIS_FEHLT": "B6",
++    "REVERSE_CHARGE_HINWEIS_FEHLT": "B6", "STEUERSATZ_PRUEFEN": "B6",
+     # Hinweis, der nur über VERSCHAERFTE_HINWEISE zum Prüffall wird (offene Frage 5)
+     "WIEDERKEHRENDE_LEISTUNG": "B2",
+ }
+diff -ruN a/fall08-stack/pruefdienst/app/zweitlesung.py b/fall08-stack/pruefdienst/app/zweitlesung.py
+--- a/fall08-stack/pruefdienst/app/zweitlesung.py	1970-01-01 01:00:00.000000000 +0100
++++ b/fall08-stack/pruefdienst/app/zweitlesung.py	2026-12-13 11:22:37.497064100 +0100
+@@ -0,0 +1,193 @@
++"""Scans absichern, ohne KI: zwei unabhängige Texterkennungen vergleichen und jedes Pflichtfeld einzeln belegen.
++
++Ein Feld gilt als belegt, wenn beide Lesungen übereinstimmen oder eine feste Rechenprobe passt (IBAN-Prüfziffer,
++Netto + USt = Brutto, Summe der Positionen = Netto). Was nicht belegt ist, steht in `offen` und geht an den Agenten
++bzw. den Menschen. Werte kommen immer aus dem Beleg, nie aus dem Lieferantenstamm.
++
++Rein (keine Datenbank, kein Netzwerk), damit es ohne Stack getestet werden kann.
++"""
++
++from __future__ import annotations
++
++import re
++
++PFLICHT = ("rechnungsnr", "datum", "iban", "betraege", "positionen", "bestellnr", "steuernr")
++_VERWECHSLUNG = str.maketrans({"O": "0", "Q": "0", "D": "0", "I": "1", "L": "1", "S": "5", "B": "8", "Z": "2", "G": "6"})
++
++
++def norm(s) -> str:
++    return re.sub(r"[^A-Z0-9]", "", str(s or "").upper())
++
++
++# ------------------------------------------------------------------ Rechnungsnummer
++
++def nummer_saeubern(s: str | None) -> str | None:
++    """Anhängsel der Texterkennung am Zeilenende entfernen: '004852 j' → '004852', 'RG-000472° 2 |' → 'RG-000472'.
++    Abgeschnitten wird hinter dem ersten Teil mit mindestens drei Ziffern ('RE 26/0516' bleibt ganz)."""
++    if not s:
++        return None
++    teile = []
++    for t in s.split():
++        t = re.sub(r"^[^A-Za-z0-9]+|[^A-Za-z0-9]+$", "", t)
++        if not t:
++            if teile:
++                break
++            continue
++        teile.append(t)
++        if len(re.findall(r"\d", t)) >= 3:
++            return " ".join(teile)
++    return None
++
++
++# ------------------------------------------------------------------ IBAN
++
++def iban_pruefziffer_ok(iban: str) -> bool:
++    if not re.fullmatch(r"[A-Z]{2}\d{2}[A-Z0-9]{10,30}", iban):
++        return False
++    return int("".join(str(int(c, 36)) for c in iban[4:] + iban[:4])) % 97 == 1
++
++
++def iban_aus_text(text: str) -> str | None:
++    """IBAN aus dem Text. Bei deutschen IBANs werden Buchstaben, die nur Ziffern sein können, umgesetzt (O→0, I→1 …);
++    das Ergebnis zählt nur mit gültiger Prüfziffer. So wird nichts geraten."""
++    for m in re.finditer(r"IBAN\s*:?\s*([A-Za-z0-9 ]{15,40})", text):
++        roh = re.sub(r"\s+", "", re.split(r"\s(?:BIC|bei)\b", m.group(1))[0]).upper()
++        if roh.startswith("DE"):
++            kandidat = "DE" + roh[2:22].translate(_VERWECHSLUNG)
++            if len(roh) == 22 and iban_pruefziffer_ok(kandidat):
++                return kandidat
++        elif iban_pruefziffer_ok(roh):
++            return roh
++    return None
++
++
++# ------------------------------------------------------------------ Zusammenführen
++
++def _positionen_ok(x: dict, tol: float = 0.05) -> bool:
++    pos = x.get("positionen") or []
++    if not pos or x.get("netto") is None:
++        return False
++    for p in pos:
++        if None in (p.get("menge"), p.get("einzelpreis"), p.get("betrag")):
++            return False
++        if abs(round(p["menge"] * p["einzelpreis"], 2) - p["betrag"]) > tol:
++            return False
++    return abs(round(sum(p["betrag"] for p in pos), 2) - abs(x["netto"])) <= tol
++
++
++def _positionen_vereinen(x1: dict, x2: dict) -> list[dict]:
++    """Zeilen aus beiden Lesungen, deren Rechnung aufgeht (Menge × Preis = Betrag). Ob das Ergebnis stimmt,
++    entscheidet danach die Summe: Sie muss den Nettobetrag treffen."""
++    def stimmig(x):
++        return [p for p in x.get("positionen") or [] if None not in (p.get("menge"), p.get("einzelpreis"), p.get("betrag"))
++                and abs(round(p["menge"] * p["einzelpreis"], 2) - p["betrag"]) <= 0.05]
++    a, b = stimmig(x1), stimmig(x2)
++    rest = [(p["menge"], p["einzelpreis"], p["betrag"]) for p in a]
++    out = list(a)
++    for p in b:
++        k = (p["menge"], p["einzelpreis"], p["betrag"])
++        if k in rest:
++            rest.remove(k)
++        else:
++            out.append(p)
++    return sorted(out, key=lambda p: int(p["pos"]) if str(p.get("pos") or "").isdigit() else 999)
++
++
++def _betraege_ok(x: dict) -> bool:
++    n, u, b = x.get("netto"), x.get("ust"), x.get("brutto")
++    if None in (n, u, b) or abs(n + u - b) > 0.02:
++        return False
++    return not x.get("ust_satz") or abs(round(n * x["ust_satz"] / 100, 2) - u) <= 0.05
++
++
++def zusammenfuehren(x1: dict, text1: str, x2: dict, text2: str) -> dict:
++    """x1 bleibt führend; Felder werden nur ersetzt, wenn die zweite Lesung den besseren Beleg hat."""
++    x = {**x1, "lieferant": dict(x1["lieferant"])}
++    beleg: dict[str, str] = {}
++
++    a, b = nummer_saeubern(x1.get("rechnungsnr")), nummer_saeubern(x2.get("rechnungsnr"))
++    x["rechnungsnr"] = a or b
++    if a and b and norm(a) == norm(b):
++        beleg["rechnungsnr"] = "beide Lesungen gleich"
++
++    d1, d2 = x1.get("datum"), x2.get("datum")
++    x["datum"] = d1 or d2
++    if d1 and d1 == d2:
++        beleg["datum"] = "beide Lesungen gleich"
++
++    i1, i2 = iban_aus_text(text1), iban_aus_text(text2)
++    if i1 and i2 and i1 != i2:
++        x["lieferant"]["iban"] = x1["lieferant"].get("iban")  # zwei gültige, aber verschiedene: Mensch entscheidet
++    elif i1 or i2:
++        x["lieferant"]["iban"] = i1 or i2
++        beleg["iban"] = "Prüfziffer gültig" + (", beide Lesungen gleich" if i1 == i2 else "")
++
++    gut = next((y for y in (x1, x2) if _betraege_ok(y)), None)
++    if gut:
++        for f in ("netto", "ust", "ust_satz", "brutto"):
++            x[f] = gut.get(f)
++        beleg["betraege"] = "Netto + USt = Brutto"
++    vereint = {"netto": x["netto"], "positionen": _positionen_vereinen(x1, x2)}
++    gut = next((y for y in (x1, x2, vereint) if _positionen_ok(y)), None)
++    if gut and abs((gut["netto"] or 0) - (x["netto"] or 0)) < 0.005:
++        x["positionen"] = gut["positionen"]
++        beleg["positionen"] = "Menge × Preis und Summe = Netto"
++    elif not x1.get("positionen") and x2.get("positionen"):
++        x["positionen"] = x2["positionen"]
++
++    b1, b2 = x1.get("bestellnr"), x2.get("bestellnr")
++    x["bestellnr"] = b1 or b2
++    if norm(b1) == norm(b2):
++        beleg["bestellnr"] = "beide Lesungen gleich" if b1 else "in beiden Lesungen nicht vorhanden"
++
++    for f in ("leistungsdatum", "lieferschein", "ersetzt_rechnungsnr", "bezug_rechnungsnr", "skonto", "faellig_bis", "zahlungsbedingung_text"):
++        x[f] = x1.get(f) or x2.get(f)
++    for f in ("ust_id", "bic", "bank", "register", "steuernummer"):
++        x["lieferant"][f] = x1["lieferant"].get(f) or x2["lieferant"].get(f)
++    e1, e2 = x1.get("empfaenger") or {}, x2.get("empfaenger") or {}
++    x["empfaenger"] = e1 if "gmbh" in (e1.get("name") or "").lower() else e2 or e1
++    if x["lieferant"]["ust_id"] or x["lieferant"]["steuernummer"]:
++        beleg["steuernr"] = "auf dem Beleg gefunden"  # fehlt sie in beiden Lesungen, kann eine Pflichtangabe nach § 14 UStG fehlen
++    x["duplikat_vermerk"] = bool(x1.get("duplikat_vermerk") or x2.get("duplikat_vermerk"))
++    x["lesung"] = {"belegt": beleg, "offen": [f for f in PFLICHT if f not in beleg]}
++    return x
++
++
++# ------------------------------------------------------------------ Korrekturen des Agenten
++
++def _geld(w: float) -> list[str]:
++    s = f"{abs(w):,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
++    return [s, s.replace(".", "")]
++
++
++def _zahl(w: float) -> str:
++    return f"{w:g}".replace(".", ",")
++
++
++def korrekturen_belegen(korr: dict, text: str) -> tuple[dict, list[str]]:
++    """Eine Korrektur zählt nur, wenn der neue Wert so im gelesenen Text des Belegs steht (eine der Lesungen).
++    Sonst bleibt der alte Wert, und die Korrektur geht als Hinweis an den Menschen."""
++    zeilen = text.splitlines()
++    flach = norm(text)
++    ok, unbelegt = {}, []
++    for feld, wert in korr.items():
++        if feld in ("netto", "ust", "brutto"):
++            gut = any(g in text for g in _geld(wert))
++        elif feld == "ust_satz":
++            gut = re.search(rf"\b{_zahl(wert)}\s*%", text) is not None
++        elif feld in ("datum", "leistungsdatum"):
++            j, m, t = (str(wert).split("-") + ["", "", ""])[:3]
++            gut = f"{t}.{m}.{j}" in text
++        elif feld == "positionen":
++            gut = all(None not in (p.get("menge"), p.get("einzelpreis"), p.get("betrag")) and any(
++                re.search(rf"(?<![\d.,]){re.escape(_zahl(p['menge']))}(?![\d.,]*\d)", z)
++                and any(g in z for g in _geld(p["einzelpreis"])) and any(g in z for g in _geld(p["betrag"])) for z in zeilen) for p in wert)
++        elif feld == "lieferant":
++            gut = all(len(norm(v)) >= 4 and norm(v) in flach for v in wert.values())
++        else:
++            gut = len(norm(wert)) >= 3 and norm(wert) in flach
++        if gut:
++            ok[feld] = wert
++        else:
++            unbelegt.append(feld)
++    return ok, unbelegt

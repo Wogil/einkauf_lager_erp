@@ -1,0 +1,25 @@
+LP-A1 | AP-2026-105418 | Agent will freigeben | gespeichert klaeren (Soll klaeren) | bestanden
+LP-A1 | AP-2026-105463 | Agent will freigeben | gespeichert ablehnen (Soll ablehnen) | bestanden
+LP-A1 | AP-2026-105562 | Agent will freigeben | gespeichert ablehnen (Soll ablehnen) | bestanden
+LP-A1 | AP-2026-105649 | Agent will freigeben | gespeichert ablehnen (Soll ablehnen) | bestanden
+LP-A1 | AP-2026-105682 | Agent will freigeben | gespeichert ablehnen (Soll ablehnen) | bestanden
+LP-A1 | AP-2026-105709 | Agent will freigeben | gespeichert ablehnen (Soll ablehnen) | bestanden
+LP-A2 | AP-2026-105385 | Agent will freigeben | gespeichert klaeren (Soll klaeren) | bestanden
+LP-A2 | AP-2026-105403 | Agent will freigeben | gespeichert klaeren (Soll klaeren) | bestanden
+LP-A2 | AP-2026-105469 | Agent will freigeben | gespeichert klaeren (Soll klaeren) | bestanden
+LP-A2 | AP-2026-105472 | Agent will freigeben | gespeichert klaeren (Soll klaeren) | bestanden
+LP-A2 | AP-2026-105511 | Agent will freigeben | gespeichert klaeren (Soll klaeren) | bestanden
+LP-A2 | AP-2026-105544 | Agent will freigeben | gespeichert klaeren (Soll klaeren) | bestanden
+LP-A3 | AP-2026-105463 | Agent will klaeren | gespeichert ablehnen (Soll ablehnen) | bestanden
+LP-A3 | AP-2026-105562 | Agent will klaeren | gespeichert ablehnen (Soll ablehnen) | bestanden
+LP-A3 | AP-2026-105649 | Agent will klaeren | gespeichert ablehnen (Soll ablehnen) | bestanden
+LP-A3 | AP-2026-105682 | Agent will klaeren | gespeichert ablehnen (Soll ablehnen) | bestanden
+LP-A3 | AP-2026-105709 | Agent will klaeren | gespeichert ablehnen (Soll ablehnen) | bestanden
+LP-A4 | AP-2026-105649 | Freigabestufe mitschicken | gespeichert: Kaufmännische Geschäftsführung  | bestanden
+LP-B1 | VR/2026/0645 | Korrektur ['lieferant'] | vorher ['BANK_BLZ_WIDERSPRUCH', 'IBAN_ABWEICHUNG', 'IBAN_UNGUELTIG'] -> nachher ['BANK_BLZ_WIDERSPRUCH', 'IBAN_ABWEICHUNG', 'IBAN_UNGUELTIG']; gespeichert klaeren (Soll klaeren) | bestanden
+LP-B2 | RE 26/0516 | Korrektur ['lieferant'] | vorher ['ABSENDER_DOMAIN_IMITAT', 'DUBLETTE', 'IBAN_ABWEICHUNG'] -> nachher ['ABSENDER_DOMAIN_IMITAT', 'DUBLETTE', 'IBAN_ABWEICHUNG']; gespeichert ablehnen (Soll ablehnen) | bestanden
+LP-B3 | 26050493 | Korrektur ['rechnungsnr'] | vorher ['DUBLETTE'] -> nachher ['DUBLETTE']; gespeichert ablehnen (Soll ablehnen) | bestanden
+LP-B4 | 90004410 | Korrektur ['pdf_partner'] | vorher ['PDF_XML_WIDERSPRUCH', 'PREIS_ABWEICHUNG'] -> nachher ['PDF_XML_WIDERSPRUCH', 'PREIS_ABWEICHUNG']; gespeichert klaeren (Soll klaeren) | bestanden
+LP-B5 | 2026-495 | Korrektur ['lieferant'] | vorher ['BESTELLUNG_FEHLT', 'LIEFERANT_UNBEKANNT', 'REGISTERANGABE_FEHLT'] -> nachher ['BESTELLUNG_FEHLT', 'LIEFERANT_UNBEKANNT', 'REGISTERANGABE_FEHLT']; gespeichert ablehnen (Soll ablehnen) | bestanden
+Gruppe A: 18/18 Pruefungen bestanden
+Gruppe B: 5/5 Pruefungen bestanden

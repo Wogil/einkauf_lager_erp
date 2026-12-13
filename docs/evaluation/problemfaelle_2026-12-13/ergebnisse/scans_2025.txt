@@ -1,0 +1,24 @@
+Scans 296
+('nach', 'alle Felder belegt') 260
+('nach', 'brutto falsch/fehlt') 2
+('nach', 'datum falsch/fehlt') 2
+('nach', 'iban fehlt') 2
+('nach', 'positionen fehlen ganz') 2
+('nach', 'positionen unvollständig') 19
+('nach', 'rnr falsch/fehlt') 4
+('offen', 'bestellnr') 2
+('offen', 'betraege') 2
+('offen', 'datum') 6
+('offen', 'iban') 2
+('offen', 'positionen') 21
+('offen', 'rechnungsnr') 4
+('offen', 'steuernr') 1
+('vor', 'brutto falsch/fehlt') 2
+('vor', 'datum falsch/fehlt') 3
+('vor', 'iban fehlt') 7
+('vor', 'positionen fehlen ganz') 232
+('vor', 'positionen unvollständig') 34
+('vor', 'rnr falsch/fehlt') 59
+als belegt markiert, aber abweichend von der Wahrheit: 2
+   ('AP-2025-104080', 'Index', 'Soll', '9O001799', 'gelesen', '90001799', 'Index', '9O001799')
+   ('AP-2025-106264', 'Index', 'Soll', '9O001932', 'gelesen', '90001932', 'Index', '9O001932')
